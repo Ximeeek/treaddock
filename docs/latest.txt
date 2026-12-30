@@ -1,0 +1,3 @@
+TreadDock 0.4.0
+New charcoal launcher and artwork grid for trusted local catalog exports. The old GitHub snapshot has been removed. Live WG Mods search is unavailable pending publisher access. Saved mods and manual installation remain available.
+Update checks now run separately from mod operations. Verified downloads stay staged until you choose to restart or close the app.

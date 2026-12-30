@@ -22,6 +22,7 @@ with sync_playwright() as pw:
           }};
     """)
     p.goto('https://fixture.invalid/')
+    p.locator('nav>button').nth(1).click()
     p.locator('.tabs button').nth(1).click()
     p.locator('.panel').first.wait_for()
     assert p.locator('.panel').count() == 24

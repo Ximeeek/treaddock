@@ -75,9 +75,9 @@ jobs:
           $comment=[Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($sig))
           if (!$comment.Contains("version:$v")) { throw 'Missing version binding' }
           $url="https://github.com/Ximeeek/treaddock/releases/download/v$v/$name"
-          $notes="TreadDock $v"
+          $notes=(Get-Content "$env:GITHUB_WORKSPACE/docs/latest.txt" -Raw).Trim()
           @{version=$v;notes=$notes;pub_date=[DateTime]::UtcNow.ToString('o');platforms=@{'windows-x86_64'=@{signature=$sig;url=$url}}} | ConvertTo-Json -Depth 5 | Set-Content latest.json
           Get-FileHash $name,"$name.sig",latest.json | ForEach-Object { "$($_.Hash)  $(Split-Path $_.Path -Leaf)" } | Set-Content SHA256SUMS
-          gh release create $env:GITHUB_REF_NAME --draft --verify-tag --title $notes --generate-notes $name "$name.sig" latest.json SHA256SUMS
+          gh release create $env:GITHUB_REF_NAME --draft --verify-tag --title "TreadDock $v" --notes $notes $name "$name.sig" latest.json SHA256SUMS
           if ($LASTEXITCODE) { throw 'Asset upload failed' }
           gh release edit $env:GITHUB_REF_NAME --draft=false

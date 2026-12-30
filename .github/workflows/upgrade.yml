@@ -1,58 +1,30 @@
 name: Installed upgrade smoke
-on:
-  workflow_dispatch:
-    inputs:
-      verified_sha256:
-        description: SHA256 printed by the published_release signature test
-        type: string
-        required: true
+on: workflow_dispatch
 permissions:
   contents: read
-  actions: read
 jobs:
   upgrade:
     runs-on: windows-latest
     timeout-minutes: 8
     steps:
-      - name: Fetch the signed stable build and compare verified digest
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install only the previous stable release
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
-          VERIFIED_SHA256: ${{ inputs.verified_sha256 }}
         run: |
-          gh release download v0.2.0 --repo Ximeeek/treaddock --pattern TreadDock_0.2.0_x64-setup.exe --dir old
-          if ($LASTEXITCODE -or (Get-FileHash old/TreadDock_0.2.0_x64-setup.exe).Hash -ne 'F5E07495C466E7D3555E100559F484B66987C5D6A60518D00E66FF884180BF19') { throw 'Previous installer changed' }
-          gh release download v0.3.0 --repo Ximeeek/treaddock --pattern TreadDock_0.3.0_x64-setup.exe
-          if ($env:VERIFIED_SHA256 -notmatch '^[a-f0-9]{64}$' -or (Get-FileHash TreadDock_0.3.0_x64-setup.exe).Hash -ne $env:VERIFIED_SHA256) { throw 'Unsigned or changed build' }
-      - name: Install previous stable, seed synthetic profile, update and relaunch
-        shell: pwsh
-        run: |
-          $ErrorActionPreference='Stop'
-          $exe="$env:LOCALAPPDATA\TreadDock\treaddock.exe"
-          $manager="$env:LOCALAPPDATA\app.treaddock.desktop\manager"
-          function Install-TreadDock([string]$file,[string[]]$flags) {
-            $setup=Start-Process -FilePath (Resolve-Path $file).Path -ArgumentList $flags -Wait -PassThru -WindowStyle Hidden
-            if ($setup.ExitCode) { throw "NSIS exit $($setup.ExitCode)" }
-          }
-          function Test-TreadDock([string]$version) {
-            $actual=(Get-Item $exe).VersionInfo.ProductVersion
-            if (!$actual.StartsWith($version)) { throw "Expected $version, got $actual" }
-            $p=Start-Process -FilePath $exe -ArgumentList '--benchmark' -PassThru -WindowStyle Hidden
-            $marker="$env:TEMP\treaddock-$($p.Id).tti"
-            for ($n=0; $n -lt 200 -and !(Test-Path $marker); $n++) { Start-Sleep -Milliseconds 100 }
-            if ($p.HasExited -or !(Test-Path $marker)) { throw "Launch failure $actual" }
-            Write-Output "Installed $actual reached interactive marker"
-            [void]$p.CloseMainWindow()
-            if (!$p.WaitForExit(6000)) { throw 'Failed to close installed application' }
-          }
-          Install-TreadDock old/TreadDock_0.2.0_x64-setup.exe @('/S')
-          Test-TreadDock '0.2.0'
-          $profile=@{installed=@(@{id=42;version='0.0.0';title='Synthetic fixture';root='C:\Fixture';hash=('0'*64);files=@()});pending=$null;undo=$null}
-          $profile | ConvertTo-Json -Depth 6 | Set-Content "$manager\inventory.json" -Encoding utf8NoBOM
-          '["C:\\Fixture"]' | Set-Content "$manager\clients.json" -Encoding utf8NoBOM
-          $before=(Get-FileHash "$manager\inventory.json","$manager\clients.json").Hash
-          Install-TreadDock TreadDock_0.3.0_x64-setup.exe @('/S','/UPDATE')
-          Test-TreadDock '0.3.0'
-          $after=(Get-FileHash "$manager\inventory.json","$manager\clients.json").Hash
-          if (Compare-Object $before $after) { throw 'Manager state changed' }
-          Write-Output 'Inventory and manual client settings preserved'
+          $file="TreadDock_0.3.0_x64-setup.exe"
+          gh release download v0.3.0 --pattern $file
+          if ($LASTEXITCODE -or (Get-FileHash $file).Hash -ne '334cde531f968e292eed136da6493d79dc99eb99c9bead1a8f343f94a1703975') { throw 'Previous installer changed' }
+          $setup=Start-Process -FilePath (Resolve-Path $file).Path -ArgumentList '/S' -Wait -PassThru -WindowStyle Hidden
+          if ($setup.ExitCode) { throw "NSIS exit $($setup.ExitCode)" }
+      - run: python -m pip install playwright==1.56.0
+      - run: python -X utf8 scripts/upgrade.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: installed-upgrade
+          path: evidence/*.png
