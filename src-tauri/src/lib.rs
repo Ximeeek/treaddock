@@ -4,6 +4,7 @@ mod download;
 mod game;
 mod inventory;
 mod package;
+mod portal;
 #[cfg(test)]
 mod tests;
 mod update;
@@ -41,6 +42,9 @@ struct State {
 #[serde(default, rename_all = "camelCase")]
 struct Request {
     op: String,
+    command: String,
+    top: u32,
+    height: u32,
     index: usize,
     id: u32,
     title: String,
@@ -54,14 +58,19 @@ struct Request {
     filter: Option<catalog::Filter>,
 }
 fn dispatch(app: &AppHandle, r: Request) -> Result<Value> {
+    if r.op == "portal" && std::env::args().any(|a| a == "--fixture") {
+        return Ok(Value::Null);
+    }
+    if r.op == "portal" {
+        portal::display(app, &r.command, &r.title, r.top, r.height)?;
+        return Ok(Value::Null);
+    }
     if r.op == "interactive" {
         if std::env::args().any(|a| a == "--benchmark") {
             let file = std::env::temp_dir().join(format!("treaddock-{}.tti", std::process::id()));
             fs::write(file, b"ready")?;
             if std::env::args().any(|a| a == "--minimized") {
-                app.get_webview_window("main")
-                    .context("Window")?
-                    .minimize()?;
+                app.get_window("main").context("Window")?.minimize()?;
             }
             if std::env::args().any(|a| a == "--fixture") {
                 std::thread::sleep(std::time::Duration::from_secs(3));
@@ -265,13 +274,19 @@ fn dispatch(app: &AppHandle, r: Request) -> Result<Value> {
     Ok(Value::Null)
 }
 #[tauri::command]
-async fn action(app: AppHandle, r: Request) -> Result<Value, String> {
+async fn action(webview: tauri::Webview, app: AppHandle, r: Request) -> Result<Value, String> {
+    if webview.label() != "main" {
+        return Err("Local UI only".into());
+    }
     tauri::async_runtime::spawn_blocking(move || dispatch(&app, r).map_err(|e| format!("{e:#}")))
         .await
         .map_err(|e| e.to_string())?
 }
 #[tauri::command]
-fn cancel(state: tauri::State<State>) {
+fn cancel(webview: tauri::Webview, state: tauri::State<State>) {
+    if webview.label() != "main" {
+        return;
+    }
     state.cancel.store(true, Ordering::Relaxed)
 }
 pub fn run() {
@@ -288,7 +303,7 @@ pub fn run() {
                 tauri::WindowEvent::Focused(_) | tauri::WindowEvent::Resized(_)
             ) {
                 let active = w.is_focused().unwrap_or(true) && !w.is_minimized().unwrap_or(false);
-                if let Some(view) = w.get_webview_window("main") {
+                if let Some(view) = w.get_webview("main") {
                     let _ = view.with_webview(move |platform| {
                         use webview2_com::Microsoft::Web::WebView2::Win32::*;
                         use windows_core::Interface;
