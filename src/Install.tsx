@@ -1,14 +1,18 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Fields } from "./Library";
 import { call, type Entry, type Preview, type Translate, mb } from "./api";
 export default function Install({
   t,
+  phase,
+  ready,
   entry,
   index,
   close,
   run,
 }: {
   t: Translate;
+  phase: string;
+  ready: () => void;
   entry: Entry;
   index: number;
   close: () => void;
@@ -16,10 +20,11 @@ export default function Install({
 }) {
   const [e, E] = useState(entry),
     [link, L] = useState(entry.link ?? ""),
-    [expected, H] = useState(""),
+    [expected, H] = useState(entry.expected ?? ""),
     [pre, P] = useState<Preview>(),
     [confirmed, C] = useState(false),
     [consent, A] = useState(false);
+  useEffect(ready, []);
   const external = !!pre?.signature;
   return (
     <div className="overlay">
@@ -30,7 +35,9 @@ export default function Install({
               ? "External installer"
               : pre
                 ? "Preview files"
-                : "Install from Mod Hub",
+                : e.asset
+                  ? "Publisher release"
+                  : "Install from Mod Hub",
           )}
         </h2>
         {!pre ? (
@@ -40,7 +47,7 @@ export default function Install({
                 <h3>{entry.title}</h3>
                 <code>{entry.link}</code>
                 <p>
-                  Mod Hub #{entry.id} ·{" "}
+                  {e.asset ? "GitHub" : "Mod Hub"} #{entry.asset ?? entry.id} ·{" "}
                   {entry.version || t("Compatibility unknown")}
                 </p>
               </>
@@ -64,6 +71,7 @@ export default function Install({
             <label>
               {t("Expected SHA-256 (optional)")}
               <input
+                readOnly={!!e.asset}
                 value={expected}
                 onChange={(x) => H(x.target.value.trim())}
               />
@@ -117,7 +125,9 @@ export default function Install({
                 onChange={(x) => C(x.target.checked)}
               />
               {t(
-                "I checked the current Mod Hub listing, requirements, file layout and Fair Play compliance.",
+                e.asset
+                  ? "I checked the publisher release, requirements, file layout and Fair Play compliance."
+                  : "I checked the current Mod Hub listing, requirements, file layout and Fair Play compliance.",
               )}
             </label>
             {external && (
@@ -141,12 +151,22 @@ export default function Install({
           >
             {t("Cancel")}
           </button>
-          <button onClick={() => call("hub", { id: e.id })}>Mod Hub</button>
+          <button
+            onClick={() =>
+              e.asset ? call("source", e) : call("hub", { id: e.id })
+            }
+          >
+            {t("Source")}
+          </button>
           <button onClick={() => call("policy")}>Fair Play</button>
           {!pre ? (
             <button
               className="primary"
-              disabled={!e.title.trim() || !e.id}
+              disabled={
+                !e.title.trim() ||
+                !e.id ||
+                !["ready", "failure", "cancelled"].includes(phase)
+              }
               onClick={async () => {
                 const p = await run<Preview>("preview", {
                   ...e,
@@ -157,7 +177,13 @@ export default function Install({
                 if (p) P(p);
               }}
             >
-              {t(link ? "Download and inspect" : "Choose package")}
+              {t(
+                phase === "failure" || phase === "cancelled"
+                  ? "Retry"
+                  : link
+                    ? "Download and inspect"
+                    : "Choose package",
+              )}
             </button>
           ) : (
             <button

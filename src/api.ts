@@ -8,6 +8,8 @@ export type Game = {
   steam: boolean;
 };
 export type Entry = {
+  asset?: number;
+  expected?: string;
   link?: string;
   id: number;
   title: string;
@@ -61,9 +63,31 @@ export type Release = {
 export const call = <T = void>(op: string, args: object = {}) =>
   invoke<T>("action", { r: { op, ...args } });
 export type Translate = (key: string) => string;
-export const mb = (n: number) => (n / 1048576).toFixed(1) + " MB";
+export const mb = (n: number) =>
+  n > 0 && n < 104858
+    ? Math.ceil(n / 1024) + " KB"
+    : (n / 1048576).toFixed(1) + " MB";
 export const cats = ["Modpacks", "Interface", "Audio", "Visuals", "Other"];
 export const pl: Record<string, string> = {
+  "All versions": "Wszystkie wersje",
+  Garage: "Garaż",
+  Battle: "Bitwa",
+  Progress: "Postępy",
+  Variants: "Warianty",
+  Published: "Opublikowano",
+  "Catalog updated": "Aktualizacja katalogu",
+  "No matches": "Brak wyników",
+  Reset: "Wyczyść",
+  Cancelled: "Anulowano",
+  "Publisher release": "Wydanie autora",
+  Catalog: "Katalog",
+  Retry: "Ponów",
+  downloading: "Pobieranie",
+  validating: "Sprawdzanie",
+  "Choose a mod in Discover to preview its files.":
+    "Wybierz mod w zakładce Odkrywaj, aby przejrzeć pliki.",
+  "I checked the publisher release, requirements, file layout and Fair Play compliance.":
+    "Sprawdziłem wydanie autora, wymagania, układ plików i zgodność z Fair Play.",
   "Last selection": "Ostatni wybór",
   "Search Mod Hub": "Szukaj w Mod Hub",
   Back: "Wstecz",

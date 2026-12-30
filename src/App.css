@@ -189,13 +189,13 @@ nav {
   padding: 0 30px;
   gap: 8px;
 }
-nav button {
+nav > button {
   height: 100%;
   border-radius: 0;
   padding: 0 20px;
   position: relative;
 }
-nav button:last-child {
+nav > button:last-child {
   margin-left: auto;
 }
 nav button[aria-current] {
@@ -455,7 +455,7 @@ footer {
   padding: 14px;
 }
 @media (max-width: 1020px) {
-  nav button {
+  nav > button {
     padding: 0 12px;
   }
   article {
@@ -527,14 +527,6 @@ nav button[aria-current] {
 article {
   max-width: 1180px;
 }
-.live article {
-  padding: 0;
-  max-width: none;
-  display: flex;
-  flex-direction: column;
-  height: 100%;
-  animation: none;
-}
 .tabs {
   gap: 4px;
   padding: 5px 20px;
@@ -557,15 +549,6 @@ article {
 .tabs span {
   font-size: 12px;
   color: #acb5bb;
-}
-.viewport {
-  flex: 1;
-  display: grid;
-  place-content: center;
-  justify-items: center;
-}
-.viewport svg {
-  color: var(--accent);
 }
 .panel,
 .empty {
@@ -616,4 +599,269 @@ footer {
 }
 .tabs span {
   margin-left: auto;
+}
+:root {
+  --muted: #b3c8dc;
+  --edge: #435f76;
+  --accent: #ffa054;
+}
+#root {
+  display: grid;
+  grid-template: 44px minmax(0, 1fr) 28px / clamp(212px, 20vw, 265px) minmax(
+      0,
+      1fr
+    );
+  background:
+    linear-gradient(112deg, #0e2438ee, #1d405ecd 55%, #0d2136ee),
+    url(/armor.webp) center/cover;
+}
+header,
+footer {
+  grid-column: 1/-1;
+  background: #0d2236cc;
+  border-color: #44617a;
+}
+header {
+  height: 44px;
+  border-bottom: 1px solid #ffffff20;
+}
+nav {
+  flex-direction: column;
+  align-items: stretch;
+  height: auto;
+  padding: 0 12px 14px;
+  gap: 4px;
+  background: #10293fdb;
+  border: 0;
+  border-right: 1px solid #ffffff25;
+}
+nav > button {
+  height: 46px;
+  justify-content: flex-start;
+  padding: 0 16px;
+  font-size: 15px;
+  color: #c6d9e8;
+}
+nav > button:last-child {
+  margin: auto 0 0;
+}
+nav button[aria-current] {
+  background: #729dc83b;
+}
+nav [aria-current]:after {
+  inset: 0 auto 0 0;
+  width: 3px;
+  height: auto;
+}
+nav small {
+  margin-left: auto;
+  background: none;
+}
+.client {
+  background:
+    linear-gradient(transparent, #112b43 57%),
+    url(/armor.webp) center top/100% auto no-repeat;
+  margin: 0 -12px 10px;
+  padding: clamp(72px, 12vh, 118px) 16px 21px;
+  border-bottom: 1px solid #ffffff1a;
+}
+.client h3 {
+  font: 600 23px Bahnschrift;
+}
+.client button {
+  margin-top: 16px;
+  min-height: 44px;
+  padding-inline: 5px;
+}
+.green {
+  box-shadow: none;
+}
+button,
+select {
+  background: #29475f;
+  border-color: #55738b;
+}
+button:hover,
+select:hover,
+.tabs button:hover {
+  background: #395c78;
+  border-color: #91abc2;
+}
+select {
+  appearance: none;
+  padding: 0 30px 0 11px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8'%3E%3Cpath d='M1 1L6 6L11 1' fill='none' stroke='white'/%3E%3C/svg%3E");
+  background-position: right 10px center;
+  background-repeat: no-repeat;
+}
+select:hover {
+  background-color: #395c78;
+}
+option {
+  background: #18344c;
+}
+header select {
+  appearance: auto;
+  padding: 0 5px;
+}
+.primary,
+.client .primary {
+  background: #d7541c;
+  border-color: #f87c39;
+  color: white;
+}
+.primary:hover,
+.client .primary:hover {
+  background: #ec6829;
+}
+article {
+  padding: 18px clamp(18px, 3vw, 44px);
+}
+.tabs {
+  padding: 0 0 10px;
+  background: none;
+}
+.tabs button {
+  font-size: 15px;
+}
+.tabs [aria-pressed="true"] {
+  background: none;
+  border-bottom: 2px solid var(--accent);
+  border-radius: 0;
+  color: white;
+}
+.tabs button:last-child {
+  font-size: 14px;
+}
+.tools {
+  gap: 8px;
+  margin-bottom: 16px;
+}
+.tools .search {
+  margin: 0;
+  padding: 0 10px;
+  gap: 0;
+  background: #0b2035bd;
+  border-color: #597891;
+}
+.tools input {
+  padding: 0 8px;
+  min-height: 36px;
+}
+.panel,
+.empty,
+.listing {
+  background: #122c44de;
+  border-bottom: 1px solid #ffffff20;
+}
+.listing {
+  gap: 0;
+  padding-right: 18px;
+}
+.listing:hover {
+  background: #254864;
+}
+.listing .grow.left {
+  padding: 13px 16px;
+  border: 0;
+  background: none;
+  gap: 16px;
+}
+.listing p {
+  margin: 2px 0 0;
+  font-weight: 400;
+}
+.listing .left > svg:first-child,
+.detail .row > svg {
+  width: 46px;
+  height: 46px;
+  padding: 10px;
+  background: #315471;
+  color: #c1def3;
+  border: 1px solid #ffffff1a;
+}
+.listing span,
+h2 small {
+  color: var(--muted);
+  font: 14px "Segoe UI";
+}
+.listing .match {
+  color: #96e3bb;
+}
+.listing .left > svg:last-child {
+  color: #9cb7ce;
+}
+.detail {
+  padding: 26px;
+}
+.detail > p,
+.detail code {
+  margin-top: 16px;
+}
+.detail select {
+  width: 100%;
+}
+.modal,
+.toast {
+  background: #142c42;
+  border-color: #516e87;
+}
+code,
+input,
+textarea {
+  background: #0b1e30;
+}
+.hero {
+  background:
+    linear-gradient(90deg, #112b40 27%, transparent),
+    url(/armor.webp) right center/cover;
+}
+@media (max-width: 980px) {
+  .tools {
+    flex-wrap: wrap;
+  }
+  .tools .search {
+    flex-basis: 100%;
+  }
+  .listing .grow.left {
+    gap: 9px;
+    padding-inline: 10px;
+  }
+  .listing {
+    padding-right: 10px;
+  }
+}
+
+.client button {
+  height: 46px;
+}
+nav > button {
+  flex-shrink: 0;
+}
+nav {
+  overflow-y: auto;
+}
+.client {
+  flex-shrink: 0;
+}
+select:hover {
+  background-color: #395c78;
+}
+.listing .match {
+  font-weight: 600;
+}
+.listing:has(.match) > button:last-child {
+  background: #cc501c;
+  border-color: #ef743b;
+}
+.listing:has(.match) > button:last-child:hover {
+  background: #e2652b;
+}
+.detail code {
+  overflow-wrap: anywhere;
+}
+@media (max-height: 680px) {
+  .client {
+    padding-top: 60px;
+  }
 }

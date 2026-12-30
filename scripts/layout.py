@@ -20,7 +20,7 @@ with sync_playwright() as pw:
             p.goto('https://fixture.invalid/')
             p.locator('header select').select_option(lang)
             for i in [1,2,3,4,0]:
-                button=p.locator('nav button').nth(i)
+                button=p.locator('nav > button').nth(i)
                 button.click()
                 assert button.get_attribute('aria-current')=='page'
                 p.wait_for_timeout(240)

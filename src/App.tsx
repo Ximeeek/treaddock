@@ -1,8 +1,6 @@
 import { lazy, Suspense, useEffect, useState, useRef } from "react";
 import {
   Home,
-  ArrowLeft,
-  Search,
   Compass,
   Layers,
   ArrowDownToLine,
@@ -35,6 +33,7 @@ import {
   type Mod,
   type Release,
 } from "./api";
+import Discover, { variants } from "./Discover";
 import "./App.css";
 const Library = lazy(() => import("./Library")),
   Install = lazy(() => import("./Install"));
@@ -51,6 +50,16 @@ function App() {
     [state, S] = useState<Status | undefined>(read("cached", null)),
     [index, I] = useState(0),
     [loaded, D] = useState(false);
+  type Phase =
+    | "browsing"
+    | "loading"
+    | "ready"
+    | "downloading"
+    | "validating"
+    | "success"
+    | "failure"
+    | "cancelled";
+  const [phase, transition] = useState<Phase>("browsing");
   const [busy, B] = useState(""),
     [bytes, N] = useState(0),
     [error, F] = useState(""),
@@ -97,11 +106,14 @@ function App() {
         if (err !== "Busy") F(String(err));
       });
   async function run<T>(op: string, args: object = {}): Promise<T | undefined> {
+    if (busy) return;
+    if (op === "preview") transition("downloading");
     B(op);
     N(0);
     F("");
     try {
       const result = await call<T>(op, args);
+      if (op === "preview") transition(result ? "success" : "cancelled");
       if (op === "add" && result) apply(result as unknown as Status);
       if (["remove", "undo", "recover", "clean", "install"].includes(op))
         await refresh();
@@ -122,8 +134,13 @@ function App() {
         );
       return result;
     } catch (e) {
+      if (op === "preview")
+        transition(e === "Cancelled" ? "cancelled" : "failure");
       F(String(e));
-      logAction(t("Failed") + " · " + op + " · " + e, true);
+      logAction(
+        t(e === "Cancelled" ? "Cancelled" : "Failed") + " · " + op + " · " + e,
+        true,
+      );
       return undefined;
     } finally {
       B("");
@@ -136,6 +153,9 @@ function App() {
       if (!pause.current) void refresh();
     };
     window.addEventListener("focus", onFocus);
+    const validating = listen("validating", () =>
+      transition((prev) => (prev === "downloading" ? "validating" : prev)),
+    );
     const un = listen<number>("bytes", (e) => N(e.payload));
     refresh().then(() =>
       requestAnimationFrame(() =>
@@ -167,6 +187,7 @@ function App() {
       window.removeEventListener("focus", onFocus);
       ended = true;
       clearTimeout(timer);
+      validating.then((fn) => fn());
       un.then((fn) => fn());
     };
   }, []);
@@ -181,58 +202,12 @@ function App() {
   }
   const install = (e: Entry = empty) => {
     if (!game) {
-      navigate(4);
       F(t("Select a client in Settings."));
       return;
     }
+    transition("loading");
     E(e);
   };
-  const [query, setQuery] = useState("");
-  const host = useRef<HTMLDivElement>(null);
-  const visible = page === 1 && !saved && !entry && !busy && !confirm && !error;
-  const latest = useRef(install);
-  latest.current = install;
-  const queue = useRef(Promise.resolve());
-  function portal(command: string) {
-    const box = host.current?.getBoundingClientRect();
-    queue.current = queue.current
-      .then(() =>
-        call<void>("portal", {
-          command,
-          title: query,
-          top: Math.round(box?.top ?? 0),
-          height: Math.round(box?.height ?? 0),
-        }),
-      )
-      .catch((e) => F(String(e)));
-  }
-  useEffect(() => {
-    const off = listen<Entry | null>("selection", ({ payload }) => {
-      if (!payload) {
-        F(t("Open a listing and choose a direct Mod Hub package."));
-        return;
-      }
-      if (!pause.current) {
-        localStorage.lastSelection = JSON.stringify({
-          ...payload,
-          time: Date.now(),
-        });
-        latest.current({ ...empty, ...payload });
-      }
-    });
-    return () => {
-      void off.then((f) => f());
-    };
-  }, [language]);
-  useEffect(() => {
-    if (!visible || !host.current) return;
-    const observer = new ResizeObserver(() => portal("show"));
-    observer.observe(host.current);
-    return () => {
-      observer.disconnect();
-      portal("hide");
-    };
-  }, [visible]);
   const policy = (
     <button className="bare" onClick={() => call("policy").catch(F)}>
       <ShieldCheck />
@@ -282,7 +257,7 @@ function App() {
       <PackageOpen />
       <div className="grow">
         <h3>{t("No managed mods yet")}</h3>
-        <p>{t("Get a package from Mod Hub, then preview its files here.")}</p>
+        <p>{t("Choose a mod in Discover to preview its files.")}</p>
       </div>
       <button onClick={() => navigate(1)}>
         {t("Browse mods")}
@@ -316,7 +291,30 @@ function App() {
           <X />
         </button>
       </header>
-      <nav>
+      <nav inert={!!entry || !!busy || !!confirm}>
+        <div className="client">
+          <h3>World of Tanks</h3>
+          <p>
+            <i className={game && !running ? "green" : ""} />{" "}
+            {game ? game.realm + " · " + game.version : t("No client selected")}
+          </p>
+          <button
+            className="primary wide"
+            disabled={blocked || !!running || (!!game && !game.available)}
+            onClick={() => (game ? run("play", { index }) : navigate(4))}
+          >
+            <Play fill="currentColor" />
+            {t(
+              running
+                ? "Game running"
+                : !game
+                  ? "Select game"
+                  : game.steam
+                    ? "Play on Steam"
+                    : "Open Game Center",
+            )}
+          </button>
+        </div>
         {[1, 0, 2, 3, 4].map((i) => {
           const p = pages[i];
           const Icon = icons[i];
@@ -333,7 +331,7 @@ function App() {
           );
         })}
       </nav>
-      <main key={page} className={page === 1 && !saved ? "live" : ""}>
+      <main key={page}>
         <article>
           {inv?.pending != null && (
             <div className="row panel warn">
@@ -403,18 +401,7 @@ function App() {
                 </div>
                 {game && <p>{game.root}</p>}
                 <div className="row">
-                  {game ? (
-                    <button
-                      className="primary play"
-                      disabled={blocked || !game.available || running}
-                      onClick={() => run("play", { index })}
-                    >
-                      <Play fill="currentColor" />
-                      {t(game.steam ? "Play on Steam" : "Open Game Center")}
-                    </button>
-                  ) : (
-                    add
-                  )}
+                  {!game && add}
                   <button onClick={() => navigate(2)}>
                     {t("Manage mods")}
                   </button>
@@ -460,52 +447,15 @@ function App() {
           ) : page === 1 ? (
             <div className="row tabs">
               <button aria-pressed={!saved} onClick={() => setSaved(false)}>
-                Mod Hub
+                {t("Catalog")}
               </button>
               <button aria-pressed={saved} onClick={() => setSaved(true)}>
                 {t("Saved mods")}
               </button>
-              {!saved && (
-                <form
-                  className="search grow row"
-                  onSubmit={(ev) => {
-                    ev.preventDefault();
-                    portal(query.trim() ? "search" : "home");
-                  }}
-                >
-                  <input
-                    value={query}
-                    maxLength={120}
-                    onChange={(ev) => setQuery(ev.target.value)}
-                    type="search"
-                    placeholder={t("Search Mod Hub")}
-                    aria-label={t("Search Mod Hub")}
-                  />
-                  <button title={t("Search Mod Hub")}>
-                    <Search />
-                  </button>
-                </form>
-              )}
-              {!saved && (
-                <>
-                  <span> wgmods.net </span>
-                  <button title={t("Back")} onClick={() => portal("back")}>
-                    <ArrowLeft />
-                  </button>
-                  <button title={t("Refresh")} onClick={() => portal("reload")}>
-                    <RefreshCw />
-                  </button>
-                  <button
-                    title={t("Home")}
-                    onClick={() => {
-                      setQuery("");
-                      portal("home");
-                    }}
-                  >
-                    <Home />
-                  </button>
-                </>
-              )}
+              <div className="grow" />
+              <button title="WG Mods" onClick={() => call("hub").catch(F)}>
+                WG Mods <ExternalLink />
+              </button>
             </div>
           ) : (
             <div className="row heading">
@@ -516,10 +466,12 @@ function App() {
           )}
           <Suspense fallback={<p>…</p>}>
             {page === 1 && !saved && (
-              <div ref={host} className="viewport">
-                <Compass />
-                <p>{t("Loading Mod Hub…")}</p>
-              </div>
+              <Discover
+                t={t}
+                install={install}
+                fail={F}
+                version={game?.version}
+              />
             )}
             {page === 1 && saved && localStorage.lastSelection && (
               <Recent t={t} install={install} />
@@ -537,7 +489,15 @@ function App() {
                 t={t}
                 index={index}
                 entry={entry}
-                close={() => E(undefined)}
+                phase={phase}
+                ready={() =>
+                  transition((prev) => (prev === "loading" ? "ready" : prev))
+                }
+                close={() => {
+                  E(undefined);
+                  transition("browsing");
+                  F("");
+                }}
                 run={run}
               />
             )}
@@ -611,12 +571,26 @@ function App() {
                       ))}
                     </details>
                   </div>
-                  <button onClick={() => call("hub", { id: m.id }).catch(F)}>
+                  <button
+                    onClick={() =>
+                      (variants(m.id)[0]
+                        ? call("source", variants(m.id)[0])
+                        : call("hub", { id: m.id })
+                      ).catch(F)
+                    }
+                  >
                     <ExternalLink />
                   </button>
                   <button
                     onClick={() =>
-                      install({ ...empty, id: m.id, title: m.title })
+                      install(
+                        variants(m.id, game?.version)[0] ??
+                          variants(m.id)[0] ?? {
+                            ...empty,
+                            id: m.id,
+                            title: m.title,
+                          },
+                      )
                     }
                   >
                     {t("Update")}
@@ -734,7 +708,8 @@ function App() {
         <div className="overlay">
           <div role="status" className="modal row">
             <b className="grow">
-              {t("Working")} · {busy} · {mb(bytes)}
+              {t("Working")} · {t(busy === "preview" ? phase : busy)} ·{" "}
+              {mb(bytes)}
             </b>
             {["preview", "download", "install"].includes(busy) && (
               <button onClick={() => invoke("cancel")}>{t("Cancel")}</button>
