@@ -1,0 +1,275 @@
+mod catalog;
+mod download;
+mod game;
+mod inventory;
+mod package;
+#[cfg(test)]
+mod tests;
+mod update;
+
+use anyhow::{Context, Result, bail, ensure};
+use package::Work;
+use serde::Deserialize;
+use serde_json::{Value, json};
+use std::{
+    fs,
+    path::PathBuf,
+    sync::{
+        Mutex,
+        atomic::{AtomicBool, AtomicU64, Ordering},
+    },
+    time::Instant,
+};
+use tauri::{AppHandle, Emitter, Manager};
+use tauri_plugin_dialog::DialogExt;
+use tauri_plugin_opener::OpenerExt;
+
+#[derive(Default)]
+struct Session {
+    games: Vec<game::Game>,
+    manual: Vec<PathBuf>,
+    preview: Option<(u32, package::Preview)>,
+    channel: update::Channel,
+}
+#[derive(Default)]
+struct State {
+    session: Mutex<Session>,
+    cancel: AtomicBool,
+}
+#[derive(Deserialize, Default)]
+#[serde(default, rename_all = "camelCase")]
+struct Request {
+    op: String,
+    index: usize,
+    id: u32,
+    title: String,
+    version: String,
+    link: String,
+    expected: String,
+    confirmed: bool,
+    consent: bool,
+    days: u32,
+    entry: Option<catalog::Entry>,
+    filter: Option<catalog::Filter>,
+}
+fn dispatch(app: &AppHandle, r: Request) -> Result<Value> {
+    let dir = app.path().app_local_data_dir()?.join("manager");
+    fs::create_dir_all(&dir)?;
+    game::plain(&dir)?;
+    let open = |s: String| -> Result<Value> {
+        app.opener().open_url(s, None::<String>)?;
+        Ok(Value::Null)
+    };
+    match r.op.as_str() {
+        "hub" => {
+            return open(if r.id > 0 {
+                format!("https://wgmods.net/{}/", r.id)
+            } else {
+                "https://wgmods.net/".into()
+            });
+        }
+        "policy" => {
+            return open(
+                "https://worldoftanks.eu/en/content/guide/fair-play/prohibited-mods/".into(),
+            );
+        }
+        "page" => {
+            return Ok(json!(catalog::page(
+                &catalog::open(&dir)?,
+                r.filter.context("Filter required")?
+            )?));
+        }
+        "save" => {
+            catalog::save(&catalog::open(&dir)?, &r.entry.context("Entry required")?)?;
+            return Ok(Value::Null);
+        }
+        _ => {}
+    }
+    let state = app.state::<State>();
+    let mut s = state
+        .session
+        .try_lock()
+        .map_err(|_| anyhow::anyhow!("Busy"))?;
+    let lock = fs::OpenOptions::new()
+        .create(true)
+        .truncate(false)
+        .write(true)
+        .open(dir.join("operation.lock"))?;
+    fs2::FileExt::try_lock_exclusive(&lock).context("Another operation is active")?;
+    state.cancel.store(false, Ordering::Relaxed);
+    let start = Instant::now();
+    let bytes = AtomicU64::new(0);
+    let last = AtomicU64::new(0);
+    let progress = |n| {
+        let total = bytes.fetch_add(n, Ordering::Relaxed) + n;
+        let now = start.elapsed().as_millis() as u64;
+        if now - last.load(Ordering::Relaxed) >= 150 {
+            last.store(now, Ordering::Relaxed);
+            let _ = app.emit("bytes", total);
+        }
+    };
+    let work = Work {
+        cancel: &state.cancel,
+        progress: &progress,
+    };
+    let mut inv = inventory::read(&dir)?;
+    let paths = dir.join("clients.json");
+    match r.op.as_str() {
+        "status" | "add" => {
+            if paths.try_exists()? {
+                s.manual = serde_json::from_slice(&fs::read(paths)?)?
+            }
+            if r.op == "add" {
+                let Some(folder) = app.dialog().file().blocking_pick_folder() else {
+                    return Ok(Value::Null);
+                };
+                let path = folder.into_path()?;
+                game::read(&path)?;
+                if !s.manual.contains(&path) {
+                    s.manual.push(path);
+                    inventory::atomic(&dir, "clients.json", &s.manual)?
+                }
+            }
+            s.games = game::detect(s.manual.clone());
+            return Ok(
+                json!({"games":s.games,"running":game::running(),"inventory":inv,"size":inv.cache(&dir,None)?,"version":app.package_info().version.to_string()}),
+            );
+        }
+        "play" => {
+            ensure!(inv.pending.is_none(), "Recover first");
+            let g = s.games.get(r.index).context("Select a game")?;
+            if g.steam {
+                return open("steam://run/1407200".into());
+            }
+            ensure!(g.available, "Game Center unavailable");
+            app.opener().open_path(game::CENTER, None::<String>)?;
+        }
+        "preview" => {
+            s.preview = None;
+            let g = s.games.get(r.index).context("Select a game")?.clone();
+            ensure!(
+                r.version.is_empty() || r.version == g.version,
+                "Incompatible game version"
+            );
+            ensure!(!game::running(), "Close World of Tanks first");
+            let dir = tempfile::TempDir::new_in(&dir)?;
+            let path = if r.link.is_empty() {
+                let Some(file) = app
+                    .dialog()
+                    .file()
+                    .add_filter("Mod", &["wotmod", "zip", "7z", "rar", "exe", "msi"])
+                    .blocking_pick_file()
+                else {
+                    return Ok(Value::Null);
+                };
+                file.into_path()?
+            } else {
+                download::fetch(&r.link, dir.path(), &work)?
+            };
+            let mut pre = package::inspect(path, g, dir, &work)?;
+            if !r.link.is_empty() {
+                pre.source = r.link
+            }
+            ensure!(
+                r.expected.is_empty() || pre.hash.eq_ignore_ascii_case(&r.expected),
+                "SHA-256 mismatch"
+            );
+            pre.conflicts = inv.plan(&pre, r.id, r.title).conflicts()?;
+            let result = json!(pre);
+            s.preview = Some((r.id, pre));
+            return Ok(result);
+        }
+        "discard" => s.preview = None,
+        "install" => {
+            let (id, pre) = s.preview.take().context("Preview first")?;
+            ensure!(
+                id > 0
+                    && id == r.id
+                    && r.confirmed
+                    && !r.title.trim().is_empty()
+                    && r.title.len() <= 256
+                    && inv.pending.is_none(),
+                "Confirm current Mod Hub listing, requirements and Fair Play compliance"
+            );
+            ensure!(
+                game::read(&pre.game.root)? == pre.game && !game::running(),
+                "Game running or build changed"
+            );
+            if !pre.signature.is_empty() {
+                package::external(&pre, r.consent)?;
+                return Ok(json!("external"));
+            }
+            let change = inv.plan(&pre, id, r.title);
+            inv.commit(&dir, change, Some(&pre), &work)?;
+        }
+        "remove" => {
+            let g = s.games.get(r.index).context("Select game")?;
+            let old = inv
+                .installed
+                .iter()
+                .find(|f| f.id == r.id && f.root == g.root && f.version == r.version)
+                .context("Unknown mod")?
+                .clone();
+            inv.commit(
+                &dir,
+                inventory::Change {
+                    old: Some(old),
+                    new: None,
+                },
+                None,
+                &work,
+            )?
+        }
+        "undo" => {
+            let change = inv.undo.clone().context("No rollback")?;
+            ensure!(
+                change.new.is_none() || r.confirmed,
+                "Recheck Fair Play before restoring"
+            );
+            inv.commit(&dir, change, None, &work)?
+        }
+        "recover" => inv.recover(&dir)?,
+        "clean" => {
+            inv.cache(&dir, Some(r.days))?;
+        }
+        "check" => return s.channel.check(app),
+        "download" => s.channel.download(&dir, &work)?,
+        "restart" => {
+            ensure!(
+                inv.pending.is_none() && s.preview.is_none(),
+                "Finish pending changes"
+            );
+            s.channel.install(r.consent)?
+        }
+        _ => bail!("Unknown action"),
+    }
+    Ok(Value::Null)
+}
+#[tauri::command]
+async fn action(app: AppHandle, r: Request) -> Result<Value, String> {
+    tauri::async_runtime::spawn_blocking(move || dispatch(&app, r).map_err(|e| format!("{e:#}")))
+        .await
+        .map_err(|e| e.to_string())?
+}
+#[tauri::command]
+fn cancel(state: tauri::State<State>) {
+    state.cancel.store(true, Ordering::Relaxed)
+}
+pub fn run() {
+    let _ = rustls::crypto::ring::default_provider().install_default();
+    tauri::Builder::default()
+        .manage(State::default())
+        .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .on_window_event(|w, e| {
+            if let tauri::WindowEvent::CloseRequested { api, .. } = e
+                && w.state::<State>().session.try_lock().is_err()
+            {
+                api.prevent_close()
+            }
+        })
+        .invoke_handler(tauri::generate_handler![action, cancel])
+        .run(tauri::generate_context!())
+        .expect("TreadDock startup failed");
+}
