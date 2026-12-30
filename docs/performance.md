@@ -1,5 +1,15 @@
 # Windows performance gate
 
+## 0.3.0 local NSIS build, 30 December 2026
+
+The extracted executable ran three times with a dedicated WebView2 profile. The interactive marker arrived in 310, 310 and 316 ms. The third launch ran the opt-in fixture after the marker. With the window open after that workload, a 60-second idle sample across TreadDock and its six child processes used 0.184% of machine CPU. Summed working set went from 355.35 to 361.89 MiB and private bytes from 193.68 to 218.89 MiB. Shared pages may count more than once. Another copy of 0.2.0 was open outside the measured process tree. The measurement script's unrelated-process guard was omitted in a temporary copy. These numbers describe one shared machine and include WebView2.
+
+The 50,000-entry SQLite benchmark reported 7.472 ms p95 query time. Synthetic Saved mods in Chrome measured 128.3 ms p95 input to result and 3.2 ms p95 scroll frame interval. These measure the paged library, not the 11-title Discover index. In the packaged interface, search, filters, variant selection, cancellation, retry and real download preview were exercised. WebView2 forced scaling at 125% and 150% reduced the effective viewport to 928 × 608 and 774 × 507. At the latter size the sidebar scrolls vertically. Separate English and Polish Chrome layout checks covered 1024 × 768 through 1920 × 1080.
+
+Run python scripts/discover.py after npm run build to replay the isolated UI test. For a live ZIP and WOTMOD test, run cargo test --release --locked --manifest-path src-tauri/Cargo.toml --lib publisher_preview_and_rollback -- --ignored. It writes only to disposable game folders.
+
+## Earlier measurements
+
 Machine-specific preview baseline, 30 December 2026. Windows 11 Home 10.0.26200, Core i5-14600KF with 20 logical processors, 31.84 GiB usable RAM, x64 WebView2 159.0.4402.78, release build with thin LTO. This was a shared desktop with other applications active. No reboot, cache purge or game launch.
 
 The measured executable came from the x64 NSIS installer via 7-Zip. Byte comparison against the Cargo output found exactly the three-byte Tauri bundle marker change from UNK to NSS. The installer itself was not executed. The marker matters for updater selection.
