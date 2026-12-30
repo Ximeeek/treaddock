@@ -23,3 +23,11 @@ The app requests [low memory mode](https://learn.microsoft.com/en-us/microsoft-e
 Extract the built NSIS into a fresh folder and supply the extracted executable to scripts/measure.ps1 using -Exe. Run once with -Runs 3 -Seconds 90, once with -Minimized -Runs 1 -Seconds 90 and once with -Fixture -Runs 1. Close other TreadDock instances first. Benchmarks use the normal WebView profile. The offline fixture creates its own temporary catalog, package and staging area. It never writes to the game.
 
 Startup uses Windows process start to a file marker after the initial client-status request and two animation frames. It is an interactive proxy, not a click measurement. The script follows parent IDs across TreadDock and WebView2 processes. Idle CPU is summed process CPU delta divided by elapsed time and logical processor count. The workload samples about every 120 ms plus process query time, so brief peaks may be missed. Budgets are review thresholds, not automated CI release approval.
+
+## 0.2.0 local NSIS build
+
+The local installer was 3,617,888 bytes. The release executable started the shell in 740, 619 and 549 ms. The marker covers the Tauri shell and client status, excluding completion of the network page. After eight seconds of settling, the 60-second run with Mod Hub loaded averaged 0.013% machine CPU. Nine processes went from 631.95 to 541.90 MiB summed working set and 431.38 to 398.77 MiB private commit. Live browsing **exceeded the previous memory budget**. WebView2 content and shared-page double counting contribute to this result.
+
+An isolated synthetic run suppressed the live page. For 50,000 saved entries and 30 substring queries the SQLite p95 was 7.532 ms. ZIP inspection throughput measured 460.4 MiB/s. Peak sampled working set was 340.57 MiB during the fixture. The benchmark excludes publisher network latency and rendered scrolling.
+
+The optional Python Playwright check in `scripts/layout.py` runs after `npm run build` with local Chrome. It uses a synthetic IPC fixture, visits all five shell pages at four viewport sizes in Polish and English, and checks horizontal overflow and button height. Chromium device scale factors of 1.25 and 1.5 simulate density only. Windows system DPI was unchanged. Packaged native client-area captures of live search were inspected at 1024×768, 1155×763, 1440×900 and 1920×1080.

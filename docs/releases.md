@@ -1,15 +1,16 @@
-# Release controls
+# Windows releases
 
-This preview has no pinned key or distribution endpoint. The updater returns a disabled result and makes no network request. A signed production release and real upgrade validation remain blocked.
+The public key in `src-tauri/stable.pub` is compiled into the updater. The pinned [latest manifest](https://github.com/Ximeeek/treaddock/releases/latest/download/latest.json) can redirect through the repository’s versioned release path to GitHub's HTTPS release asset host. The manifest must name a matching numeric version and the exact x64 NSIS asset in this repository. Downloads are capped at 32 MiB. The plugin checks the signed version and installer signature before staging is accepted and again before installation. The feed itself is unsigned. Release notes are informational. Authenticode is separate.
 
-The [Tauri updater](https://v2.tauri.app/plugin/updater/) runs in Rust. TreadDock schedules a delayed startup check and subsequent six-hour checks with bounded failure backoff. Hidden windows defer checks. A manual check is available in Settings. Downloads stage on disk and verify through the plugin, then reverify before installation. The updater processes a bounded installer of at most 32 MiB in memory during verification. The channel expects direct HTTPS URLs from the feed origin, stable numeric versions, the windows-x86_64 manifest key, a matching versioned filename and mandatory signed version binding. Keep a distinct signing key for this Windows channel. Mod work, installer waits and restart use the same operation lock. The user must confirm restart. The staged update and notification are session-local.
+The Windows workflow verifies a tag build, passes the NSIS artifact to the stable environment and signs that exact file with the version in the trusted comment. It publishes the installer, detached signature, manifest and checksums from a draft. The stable environment accepts v* tags. Keep the encrypted signing key and recovery credentials outside Git. Only authorized maintainers should control version tags. Restrict key access independently of the public repository.
 
-## Before signing
+After publishing, verify with the following command.
 
-- Arrange an approved, reachable HTTPS feed ending in /latest.json. Serve versioned installers beside it without redirects. Private GitHub assets require authentication. Do not put repository tokens in the client or make the source public.
-- Protect the stable GitHub environment and version tags. Configure TREADDOCK_PUBLIC_KEY and TREADDOCK_FEED as environment variables. Store TAURI_SIGNING_PRIVATE_KEY and TAURI_SIGNING_PRIVATE_KEY_PASSWORD as protected secrets. Keep an encrypted, access-controlled offline backup outside Git. Authenticode is separate and is not configured.
-- Match Cargo, npm and Tauri versions. Tagged builds run tests, build signed NSIS, require version metadata, prepare checksums and latest.json, then assemble a draft before publishing a private release. The workflow does not deploy to an unspecified external feed. On the approved host stage the verified installer first, then atomically replace latest.json after availability checks.
-- In an isolated Windows VM install the previous signed version, seed a disposable client and inventory, then test wrong signature, interrupted transfer, replayed version, platform mismatch, deferred restart, busy mod work and failure recovery. Complete a successful update and verify relaunch, locale, journal, bookmarks and client files. None of these live upgrade gates has passed yet.
+```powershell
+cargo test --release --locked --manifest-path src-tauri/Cargo.toml --lib published_release -- --ignored --nocapture
+```
+
+The test simulates a 0.1.0 client with today's trust configuration. It downloads the public artifact, verifies it, prints SHA-256 and rejects a changed byte. Supply that verified digest to the installed upgrade smoke workflow. It uses the original CI build of 0.1.0 and a disposable Windows runner. The original 0.1.0 executable has no feed, so this first upgrade requires starting the signed NSIS installer separately. The smoke test checks installed versions, startup markers and synthetic manager state. It cannot prove a historical automatic restart or preserve an owner's actual profile.
 
 ## Offline updater fixture
 

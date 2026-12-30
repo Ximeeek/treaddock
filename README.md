@@ -1,16 +1,16 @@
 # TreadDock
 
-Independent Windows x64 companion for World of Tanks PC. Private 0.1.0 preview. No affiliation with Wargaming.
+Independent Windows x64 companion for World of Tanks PC. No affiliation with Wargaming.
 
 ## Use
 
-1. Check the detected client, realm, version and build in Settings. Use **Add game** for missing installations. Game Center or Steam handles sign-in, repair and game updates.
-2. Choose **Discover → Open Mod Hub**. Check the live listing, dependencies, installation instructions and [Fair Play rules](https://worldoftanks.eu/en/content/guide/fair-play/prohibited-mods/). Save the listing as a bookmark if desired.
-3. Close the game. Choose **Install mod**, paste the numeric listing URL, enter its title and select a local package. Provide the game version and upstream SHA-256 if known. Direct HTTPS archives under wgmods.net/media/ can also be requested. Other links, redirects and installer downloads stay in the browser.
-4. Review all destinations. Only confirm for a currently listed, permitted package you trust. External installers require separate consent. An exit code cannot establish what changed.
-5. Under Installed, select a replacement package to update, remove selected mods or undo the last managed change. Keep the game closed until work finishes. Use **Recover** after an interruption.
+1. Discover opens Mod Hub in an isolated WebView2 pane. Type a title and press Enter. Use the publisher's category, language, version and sorting controls. Open the mod's detail page for authorship, review status, requirements and release notes.
+2. Check Home for your detected game. Choose Settings → Add game if needed. Game Center or Steam handles sign-in, repair and game updates.
+3. Close the game. From a numeric mod detail page choose Download Mod, pick the publisher's version and confirm the selection. Supported packages open a TreadDock preview prompt. Check the listing ID, URL and version before choosing **Download and inspect**. Some links and interactive flows are unsupported.
+4. Check destinations, signatures, dependencies and [Fair Play rules](https://worldoftanks.eu/en/content/guide/fair-play/prohibited-mods/). Authorize external installers separately. Their changes cannot be tracked or undone. Use Installed → Install mod for manual packages.
+5. Under Installed, update, remove or undo managed changes. Keep the game closed until work finishes. Use Recover after an interruption.
 
-The live catalog stays in the browser. The app searches your local bookmarks and cannot attest publisher approval or compatibility. See [coverage and roadmap](docs/scope.md).
+Saved mods searches local bookmarks. The last selected package is timestamped and can become stale. Recheck it on Mod Hub. The live publisher page requires connectivity and has its own cookies, analytics and language controls. See [coverage and limitations](docs/scope.md).
 
 ## Build
 
@@ -22,7 +22,7 @@ cargo test --release --locked --manifest-path src-tauri/Cargo.toml --lib
 npm run tauri build
 ```
 
-The installer is in `src-tauri/target/release/bundle/nsis/`. Use `npm run tauri dev` for development. Production uses system WebView2. No account, telemetry or local web server is required.
+The installer is in `src-tauri/target/release/bundle/nsis/`. Use `npm run tauri dev` for development. Production uses system WebView2. Public browsing requires no account.
 
 The manager stores SQLite bookmarks, client paths, journal and cached objects under `%LOCALAPPDATA%\app.treaddock.desktop\manager`. WebView storage holds locale, activity and cached client metadata. **Clear unused** applies the age setting to unreferenced objects. Keep inventory and objects together.
 
