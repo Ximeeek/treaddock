@@ -10,7 +10,7 @@ After publishing, verify with the following command.
 cargo test --release --locked --manifest-path src-tauri/Cargo.toml --lib published_release -- --ignored --nocapture
 ```
 
-The test simulates a 0.1.0 client with today's trust configuration. It downloads the public artifact, verifies it, prints SHA-256 and rejects a changed byte. Supply that verified digest to the installed upgrade smoke workflow. It installs the hash-pinned 0.2.0 release on a disposable Windows runner and upgrades to 0.3.0 using the verified installer. The smoke test checks installed versions, startup markers and synthetic manager state. It does not exercise the in-app restart prompt.
+The test simulates a 0.1.0 client with today's trust configuration. It downloads the public artifact, verifies it, prints SHA-256 and rejects a changed byte. Run the installed upgrade smoke workflow after verifying the public artifact. It installs only the hash-pinned previous stable on a disposable Windows runner. Playwright connects to the installed WebView2, checks automatic detection, dismissal and manual rediscovery, and clicks the real download and restart controls. It requires the updated process to reappear on its own and checks the executable version, Settings page, cache preference, inventory and client paths. Evidence screenshots are workflow artifacts.
 
 ## Offline updater fixture
 

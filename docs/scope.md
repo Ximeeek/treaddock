@@ -4,17 +4,9 @@
 
 The [Mod Hub](https://wgmods.net/) returned HTML metadata, preloaded state and a JavaScript bundle. Its [robots file](https://wgmods.net/robots.txt) allows public pages and media, excludes /api/ and restricts the modder section. [Wargaming's EULA](https://legal.wargaming.net/en/user-documents/eula/end-user-license-agreement) includes restrictions on scraping and unauthorized automation. No publisher authorization was supplied. The [developer guide](https://developers.wargaming.net/documentation/guide/getting-started/) and [vehicle module reference](https://developers.wargaming.net/reference/all/wot/encyclopedia/modules/?language=en) did not establish a supported Mod Hub catalog API. The latter covers vehicle components.
 
-## Native Discover in 0.3.0
+## Discover in 0.4.0
 
-No publisher website runs inside the app. The [portal terms](https://wgmods.net/pages/terms_of_use_portal_en/) and [Mod Rules](https://wgmods.net/pages/terms_of_use_en/) have not established authorization to index and redistribute the WG Mods database. A supported feed or written permission remains necessary for that integration. No excluded API requests, sitemap enumeration or thumbnail mirroring.
-
-The offline index contains 11 titles and 30 packages from [Owen3H](https://github.com/Owen3H/WTM-Mods/releases), [Zanju](https://github.com/przemyslaw-zan/zanju-wot-mods/releases) and [Pruszko](https://github.com/Pruszko/DispersionReticle/releases). Versions come from the author's package filename or target-client release notes. TreadDock supplies categories, descriptions and stable listing IDs above 4 billion. GitHub supplies asset IDs, hashes, sizes and dates. These community releases do not imply Wargaming approval. Only one variant in this snapshot targets 2.4.2.2.
-
-The signed app ships the index. New packages require a reviewed update to src/releases.json and the matching category definitions in Discover.tsx. Refresh checks one [GitHub release asset](https://docs.github.com/en/rest/releases/assets#get-a-release-asset) with a 10 second timeout, 64 KiB limit and no redirects. Concurrent checks share a promise. Successful checks cache count and time by asset. An offline check leaves the previous result intact. Search and filters run locally.
-
-Rust requires an exact match for listing, asset, title, URL, version and SHA-256. Only pinned GitHub ZIP and WOTMOD downloads use the existing restricted release redirect policy. The separate manual workflow retains HTTPS wgmods.net/media/ and modp.wgcdn.co/media/mod_files/ restrictions and rejects redirects. It accepts ZIP, WOTMOD, 7z, RAR, EXE and MSI.
-
-In the installed 0.2.0 build a synthetic user-activated download anchor on https://wgmods.net/ with title “Mods for World of Tanks—Download from the official website”, WoT 2.4.2.2 and https://wgmods.net/media/test.zip reproduced the error. The root path fails numeric listing validation before media validation. The null selection hides the viewport and leaves its loading placeholder visible. The exact original click remains unknown. Version 0.3.0 removes both the bridge and viewport.
+See [catalog status](catalog.md) for the publisher blocker, search observations, local format and limits. Discover contains no embedded website or built-in release index.
 
 ## Manager boundaries
 
