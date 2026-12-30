@@ -31,11 +31,11 @@ struct Session {
     games: Vec<game::Game>,
     manual: Vec<PathBuf>,
     preview: Option<(u32, package::Preview)>,
-    channel: update::Channel,
 }
 #[derive(Default)]
 struct State {
     session: Mutex<Session>,
+    channel: Mutex<update::Channel>,
     cancel: AtomicBool,
 }
 #[derive(Deserialize, Default)]
@@ -105,6 +105,16 @@ fn dispatch(app: &AppHandle, r: Request) -> Result<Value> {
         _ => {}
     }
     let state = app.state::<State>();
+    let channel = || {
+        state
+            .channel
+            .try_lock()
+            .map_err(|_| anyhow::anyhow!("Update check in progress"))
+    };
+    // Feed I/O must not hold the game/transaction lock.
+    if r.op == "check" {
+        return channel()?.check(app);
+    }
     let mut s = state
         .session
         .try_lock()
@@ -263,14 +273,14 @@ fn dispatch(app: &AppHandle, r: Request) -> Result<Value> {
         "clean" => {
             inv.cache(&dir, Some(r.days))?;
         }
-        "check" => return s.channel.check(app),
-        "download" => s.channel.download(&dir, &work)?,
+
+        "download" => channel()?.download(&dir, &work)?,
         "restart" => {
             ensure!(
                 inv.pending.is_none() && s.preview.is_none(),
                 "Finish pending changes"
             );
-            s.channel.install(r.consent)?
+            channel()?.install(r.consent)?
         }
         _ => bail!("Unknown action"),
     }

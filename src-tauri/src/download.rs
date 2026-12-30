@@ -28,7 +28,7 @@ pub fn stream(url: Url, dest: &Path, max: u64, work: &Work) -> Result<()> {
     let response = client.get(url).send()?;
     ensure!(
         response.status() == 200,
-        "HTTP {}. Use your browser instead.",
+        "HTTP {}. Check availability and retry.",
         response.status()
     );
     let expected = response.content_length();
@@ -42,6 +42,7 @@ pub fn stream(url: Url, dest: &Path, max: u64, work: &Work) -> Result<()> {
         size > 0 && expected.is_none_or(|n| n == size),
         "Incomplete download"
     );
+    work.check()?;
     file.sync_all()?;
     Ok(())
 }

@@ -117,7 +117,7 @@ function App() {
       if (op === "add" && result) apply(result as unknown as Status);
       if (["remove", "undo", "recover", "clean", "install"].includes(op))
         await refresh();
-      if (op === "check") U(result as Release);
+      
       if (op === "download") U((u) => ({ ...u, ready: true }));
       if (
         !["check", "add", "play"].includes(op) &&
@@ -146,8 +146,9 @@ function App() {
       B("");
     }
   }
+  const [checking,setChecking]=useState(false);
   const pause = useRef(false);
-  pause.current = !!busy || !!entry || !!release?.ready || !!confirm;
+  pause.current = !!busy || !!entry || !!confirm;
   useEffect(() => {
     const onFocus = () => {
       if (!pause.current) void refresh();
@@ -174,7 +175,7 @@ function App() {
       try {
         const result = await call<Release>("check");
         if (result.disabled) return;
-        if (result.version && result.version !== localStorage.dismissed)
+        if (!ended && result.version && result.version !== localStorage.dismissed)
           U(result);
         delay = 6 * 3600000;
       } catch {
@@ -291,7 +292,7 @@ function App() {
           <X />
         </button>
       </header>
-      <nav inert={!!entry || !!busy || !!confirm}>
+      <nav inert={!!entry || (!!busy && busy!=="download") || !!confirm}>
         <div className="client">
           <h3>World of Tanks</h3>
           <p>
@@ -331,49 +332,26 @@ function App() {
           );
         })}
       </nav>
+      {release && <div className="notice row" role="status">
+       <ArrowDownToLine/>
+       <div className="grow">
+       <strong>{release.version ? "TreadDock " + release.version : t("Up to date")}</strong>
+       {busy==="download" ? <span>　{t("downloading")}　{mb(bytes)}</span> : release.notes && <details><summary>{t("Release notes")}</summary><p>{release.notes}</p></details>}
+       </div>
+       {busy==="download" ? <button onClick={()=>invoke("cancel")}>{t("Cancel")}</button> :
+       <>
+       {release.version && (release.ready ?
+       <button className="primary" disabled={blocked||!!entry||!!confirm||running||!!inv?.pending} onClick={()=>Q({title:t("Restart TreadDock?"),fn:()=>run("restart",{consent:true})})}>{t("Install and restart")}</button> :
+       <button disabled={blocked||!!entry||!!confirm||checking} onClick={()=>run("download")}>{t("Download")}</button>)}
+       <button className="bare" onClick={()=>{localStorage.dismissed=release.version||"";U(undefined)}}>{t("Dismiss")}</button>
+       </>}
+      </div>}
       <main key={page}>
         <article>
           {inv?.pending != null && (
             <div className="row panel warn">
               {t("Last operation needs recovery")}
               <button onClick={() => run("recover")}>{t("Recover")}</button>
-            </div>
-          )}
-          {release && (
-            <div className="row panel">
-              <div className="grow">
-                {release.disabled
-                  ? t("No signing key or update feed configured.")
-                  : release.version
-                    ? "TreadDock " + release.version
-                    : t("Up to date")}
-                <p>{release.notes}</p>
-              </div>
-              {release.version &&
-                (release.ready ? (
-                  <button
-                    onClick={() =>
-                      Q({
-                        title: t("Restart TreadDock?"),
-                        fn: () => run("restart", { consent: true }),
-                      })
-                    }
-                  >
-                    {t("Install and restart")}
-                  </button>
-                ) : (
-                  <button onClick={() => run("download")}>
-                    {t("Download")}
-                  </button>
-                ))}
-              <button
-                onClick={() => {
-                  localStorage.dismissed = release.version || "";
-                  U(undefined);
-                }}
-              >
-                {t("Dismiss")}
-              </button>
             </div>
           )}
           {page === 0 ? (
@@ -670,8 +648,8 @@ function App() {
                 <h3 className="grow">
                   {t("Application updates")} · {state?.version}
                 </h3>
-                <button onClick={() => run("check")}>
-                  {t("Check for updates")}
+                <button disabled={checking || !!busy} onClick={async()=>{setChecking(true);try {U(await call<Release>("check"))}catch(err){F(String(err))}finally{setChecking(false)}}}>
+                  {checking?t("Checking…"):t("Check for updates")}
                 </button>
               </div>
               {policy}
@@ -704,7 +682,7 @@ function App() {
           </div>
         </div>
       )}
-      {busy && (
+      {busy && busy!=="download" && (
         <div className="overlay">
           <div role="status" className="modal row">
             <b className="grow">

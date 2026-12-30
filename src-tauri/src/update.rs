@@ -33,6 +33,10 @@ pub struct Channel {
 }
 impl Channel {
     pub fn check(&mut self, app: &tauri::AppHandle) -> Result<Value> {
+        // A manual recheck or a dismissed banner must never throw away verified bytes.
+        if let (Some(u), Some(_)) = (&self.release, &self.ready) {
+            return Ok(json!({"version":u.version,"notes":u.body,"ready":true}));
+        }
         let key = include_str!("../stable.pub").trim();
         let url = FEED;
         let endpoint = reqwest::Url::parse(url)?;
@@ -78,7 +82,9 @@ impl Channel {
         let tmp = TempDir::new_in(dir)?;
         let path = tmp.path().join("update.exe");
         download::stream(u.download_url.clone(), &path, 32 * 1024 * 1024, work)?;
+        work.check()?;
         u.verify(&fs::read(path)?)?;
+        work.check()?;
         self.ready = Some(tmp);
         Ok(())
     }
