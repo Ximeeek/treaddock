@@ -21,7 +21,7 @@ jobs:
           if ($LASTEXITCODE -or (Get-FileHash $file).Hash -ne '334cde531f968e292eed136da6493d79dc99eb99c9bead1a8f343f94a1703975') { throw 'Previous installer changed' }
           $setup=Start-Process -FilePath (Resolve-Path $file).Path -ArgumentList '/S' -Wait -PassThru -WindowStyle Hidden
           if ($setup.ExitCode) { throw "NSIS exit $($setup.ExitCode)" }
-      - run: python -m pip install playwright==1.56.0
+      - run: python -m pip install pywinauto==0.6.9 pillow
       - run: python -X utf8 scripts/upgrade.py
       - uses: actions/upload-artifact@v4
         if: always()

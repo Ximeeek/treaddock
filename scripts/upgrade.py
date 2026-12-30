@@ -1,13 +1,14 @@
-"""Run inside upgrade.yml on a clean Windows runner. Only the old installer is invoked by CI."""
+"""Disposable Windows runner only. NSIS launches the updated process, never this test."""
 import json
 import os
 from pathlib import Path
 import subprocess
-import winreg
 import time
-import urllib.request
-from playwright.sync_api import sync_playwright
+from pywinauto import Desktop
+from pywinauto.keyboard import send_keys
 
+if os.environ.get("RUNNER_ENVIRONMENT") != "github-hosted":
+    raise RuntimeError("Only run this on a disposable GitHub runner")
 root = Path(os.environ["LOCALAPPDATA"])
 exe = root / "TreadDock/treaddock.exe"
 manager = root / "app.treaddock.desktop/manager"
@@ -20,74 +21,72 @@ for name, data in files.items():
         json.dump(data, f)
 evidence = Path("evidence")
 evidence.mkdir()
-endpoint = "http://127.0.0.1:9496"
-env = dict(os.environ, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS="--remote-debugging-port=9496 --disable-backgrounding-occluded-windows")
-
-def attach(pw):
-    for i in range(40):
-        try:
-            targets = json.load(urllib.request.urlopen(endpoint+"/json/list", timeout=.4))
-            if any("tauri.localhost" in item["url"] for item in targets):
-                browser = pw.chromium.connect_over_cdp(endpoint, timeout=6000)
-                return next(p for c in browser.contexts for p in c.pages if "tauri.localhost" in p.url)
-        except (OSError, StopIteration) as error:
-            if i % 10 == 5:
-                print("Waiting on WebView",type(error),str(error),old.poll(),flush=True)
-                subprocess.run(["pwsh","-NoProfile","-Command",
-                    "Get-Process treaddock,msedgewebview2 -ErrorAction SilentlyContinue | Select-Object Name,Id,SessionId,MainWindowTitle; Get-CimInstance Win32_Process -Filter \"Name='msedgewebview2.exe'\" | ForEach-Object { if($_.CommandLine -match '--remote-debugging-port=([0-9]+)'){$matches[1]} }; Get-NetTCPConnection -LocalPort 9496 -ErrorAction SilentlyContinue"])
-        time.sleep(.25)
-    raise RuntimeError("No installed WebView2 process")
+desktop = Desktop(backend="uia")
 
 def installed_version():
     return subprocess.check_output(["pwsh", "-NoProfile", "-Command",
         "(Get-Item -LiteralPath $env:LOCALAPPDATA\\TreadDock\\treaddock.exe).VersionInfo.ProductVersion"],text=True).strip()
 
-def button(page, name):
-    return page.get_by_role("button", name=name, exact=True)
+def find(text, kind=None, limit=40):
+    until = time.monotonic() + limit
+    while time.monotonic() < until:
+        for w in desktop.windows(title="TreadDock"):
+            try:
+                for el in w.descendants():
+                    if kind and el.element_info.control_type != kind:
+                        continue
+                    if text in el.window_text() and (kind != "Button" or el.window_text()==text):
+                        return w, el
+            except Exception:
+                pass
+        time.sleep(.35)
+    raise RuntimeError(f"Missing control {text} ({kind})")
 
-if os.environ.get("RUNNER_ENVIRONMENT") != "github-hosted":
-    raise RuntimeError("Only run this on a disposable GitHub runner")
-# Scope WebView arguments to the app on the disposable runner so NSIS relaunch inherits them.
-with winreg.CreateKey(winreg.HKEY_CURRENT_USER, r"Software\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments") as key:
-    for name in ("treaddock.exe","app.treaddock.desktop"):
-        winreg.SetValueEx(key,name,0,winreg.REG_SZ,env["WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS"])
-with sync_playwright() as pw:
-    print("Installed", installed_version(), flush=True)
-    assert installed_version().startswith("0.3.0")
-    old = subprocess.Popen([str(exe)], env=env, cwd=exe.parent)
-    p = attach(pw)
-    try:
-        # Exercise real settings persistence, automatic detection, dismissal and rediscovery.
-        button(p, "Settings").click()
-        p.get_by_label("Days to keep unused files").select_option("90")
-        p.get_by_text("TreadDock 0.4.0", exact=False).first.wait_for(timeout=45000)
-        p.screenshot(path=evidence/"1-offer.png")
-        print("Startup offer detected", flush=True)
-        button(p, "Dismiss").click()
-        button(p, "Check for updates").click()
-        button(p, "Download").click()
-        button(p, "Install and restart").click(timeout=90000)
-        p.get_by_text("Restart TreadDock?", exact=True).wait_for()
-        p.screenshot(path=evidence/"2-confirm.png")
-        print("In-app signed download and restart prompt", flush=True)
-        button(p, "Confirm").click(no_wait_after=True)
-        old.wait(timeout=45)
-        for _ in range(45):
-            time.sleep(1)
-            if installed_version().startswith("0.4.0"):
-                break
-        assert installed_version().startswith("0.4.0")
-        # No Popen here. Require the updater to relaunch the client.
-        p = attach(pw)
-        button(p, "Settings").click()
-        p.get_by_text("Application updates · 0.4.0").wait_for()
-        assert p.get_by_label("Days to keep unused files").input_value() == "90"
-        for name, data in files.items():
-            assert json.loads((manager/name).read_text()) == data
-        p.screenshot(path=evidence/"3-relaunched.png")
-        print("Relaunched", installed_version(), "retained inventory, client paths and UI preference")
-    except Exception:
-        if not p.is_closed():
-            p.screenshot(path=evidence/"failure.png", timeout=5000)
-            print(p.locator("body").inner_text()[:2500])
-        raise
+def click(text):
+    w, btn = find(text, "Button")
+    print("Click", text, "PID", w.process_id(), flush=True)
+    btn.invoke()
+    time.sleep(.6)
+
+def capture(w, name):
+    w.capture_as_image().save(evidence / (name+".png"))
+
+print("Installed", installed_version(), flush=True)
+assert installed_version().startswith("0.3.0")
+old = subprocess.Popen([str(exe)],cwd=exe.parent)
+try:
+    click("Settings")
+    w, combo = find("Days to keep unused files", "ComboBox")
+    combo.set_focus()
+    send_keys("{END}{ENTER}")
+    time.sleep(.5)
+    print("Preference", combo.window_text(),combo.iface_value.CurrentValue,flush=True)
+    w, _ = find("TreadDock 0.4.0")
+    capture(w,"1-offer")
+    click("Dismiss")
+    click("Check for updates")
+    click("Download")
+    w, _ = find("Install and restart","Button",90)
+    click("Install and restart")
+    w, _ = find("Restart TreadDock?")
+    capture(w,"2-confirm")
+    click("Confirm")
+    old.wait(timeout=45)
+    w, _ = find("Settings","Button",60)
+    assert w.process_id()!=old.pid
+    print("Automatic relaunch, new PID",w.process_id(),flush=True)
+    click("Settings")
+    w, _ = find("Application updates · 0.4.0")
+    assert installed_version().startswith("0.4.0")
+    capture(w,"3-relaunched")
+    _, combo = find("Days to keep unused files","ComboBox")
+    assert combo.iface_value.CurrentValue=="90"
+    for name,data in files.items():
+        assert json.loads((manager/name).read_text()) == data
+    print("Relaunched",installed_version(),"retained inventory, client paths and UI preference")
+except Exception:
+    print("Visible windows",[(w.window_text(),w.class_name()) for w in desktop.windows()][:15])
+    for w in desktop.windows(title="TreadDock"):
+        print([(e.element_info.control_type,e.window_text()) for e in w.descendants()][:140])
+        capture(w,"failure")
+    raise
