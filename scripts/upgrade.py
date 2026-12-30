@@ -45,8 +45,12 @@ def find(text, kind=None, limit=40):
 def click(text):
     w, btn = find(text, "Button")
     print("Click", text, "PID", w.process_id(), flush=True)
-    btn.invoke()
-    time.sleep(.6)
+    w.set_focus()
+    btn.set_focus()
+    # The installed 0.3.0 app refreshes the client list on focus under its session lock.
+    time.sleep(1.0)
+    btn.click_input()
+    time.sleep(1.2)
 
 def capture(w, name):
     w.capture_as_image().save(evidence / (name+".png"))
@@ -65,8 +69,13 @@ try:
     capture(w,"1-offer")
     click("Dismiss")
     click("Check for updates")
-    click("Download")
-    w, _ = find("Install and restart","Button",90)
+    for attempt in range(3):
+        click("Download")
+        if not any(el.window_text() == "Busy" for el in w.descendants()):
+            break
+        print("Old client reported Busy, retrying in the UI", flush=True)
+        time.sleep(2)
+    w, _ = find("Install and restart","Button",35)
     click("Install and restart")
     w, _ = find("Restart TreadDock?")
     capture(w,"2-confirm")
