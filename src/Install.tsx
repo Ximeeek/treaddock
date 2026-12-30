@@ -15,7 +15,7 @@ export default function Install({
   run: <T>(op: string, args: object) => Promise<T | undefined>;
 }) {
   const [e, E] = useState(entry),
-    [link, L] = useState(""),
+    [link, L] = useState(entry.link ?? ""),
     [expected, H] = useState(""),
     [pre, P] = useState<Preview>(),
     [confirmed, C] = useState(false),
@@ -35,16 +35,32 @@ export default function Install({
         </h2>
         {!pre ? (
           <>
-            <p>
-              {t(
-                "Choose a local file or paste a direct wgmods.net/media/ archive URL.",
-              )}
-            </p>
-            <Fields t={t} e={e} set={E} />
-            <label>
-              {t("Optional direct archive URL")}
-              <input value={link} onChange={(x) => L(x.target.value.trim())} />
-            </label>
+            {entry.link ? (
+              <>
+                <h3>{entry.title}</h3>
+                <code>{entry.link}</code>
+                <p>
+                  Mod Hub #{entry.id} ·{" "}
+                  {entry.version || t("Compatibility unknown")}
+                </p>
+              </>
+            ) : (
+              <>
+                <p>
+                  {t(
+                    "Choose a local file or paste a direct wgmods.net/media/ archive URL.",
+                  )}
+                </p>
+                <Fields t={t} e={e} set={E} />
+                <label>
+                  {t("Optional direct archive URL")}
+                  <input
+                    value={link}
+                    onChange={(x) => L(x.target.value.trim())}
+                  />
+                </label>
+              </>
+            )}
             <label>
               {t("Expected SHA-256 (optional)")}
               <input

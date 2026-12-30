@@ -1,6 +1,8 @@
 import { lazy, Suspense, useEffect, useState, useRef } from "react";
 import {
   Home,
+  ArrowLeft,
+  Search,
   Compass,
   Layers,
   ArrowDownToLine,
@@ -43,7 +45,8 @@ type Log = { time: string; name: string; error: boolean };
 const read = (key: string, d: unknown) =>
   JSON.parse(localStorage.getItem(key) ?? JSON.stringify(d));
 function App() {
-  const [page, G] = useState(0),
+  const [page, G] = useState(1),
+    [saved, setSaved] = useState(false),
     [language, L] = useState(localStorage.lang || "en"),
     [state, S] = useState<Status | undefined>(read("cached", null)),
     [index, I] = useState(0),
@@ -184,6 +187,52 @@ function App() {
     }
     E(e);
   };
+  const [query, setQuery] = useState("");
+  const host = useRef<HTMLDivElement>(null);
+  const visible = page === 1 && !saved && !entry && !busy && !confirm && !error;
+  const latest = useRef(install);
+  latest.current = install;
+  const queue = useRef(Promise.resolve());
+  function portal(command: string) {
+    const box = host.current?.getBoundingClientRect();
+    queue.current = queue.current
+      .then(() =>
+        call<void>("portal", {
+          command,
+          title: query,
+          top: Math.round(box?.top ?? 0),
+          height: Math.round(box?.height ?? 0),
+        }),
+      )
+      .catch((e) => F(String(e)));
+  }
+  useEffect(() => {
+    const off = listen<Entry | null>("selection", ({ payload }) => {
+      if (!payload) {
+        F(t("Open a listing and choose a direct Mod Hub package."));
+        return;
+      }
+      if (!pause.current) {
+        localStorage.lastSelection = JSON.stringify({
+          ...payload,
+          time: Date.now(),
+        });
+        latest.current({ ...empty, ...payload });
+      }
+    });
+    return () => {
+      void off.then((f) => f());
+    };
+  }, [language]);
+  useEffect(() => {
+    if (!visible || !host.current) return;
+    const observer = new ResizeObserver(() => portal("show"));
+    observer.observe(host.current);
+    return () => {
+      observer.disconnect();
+      portal("hide");
+    };
+  }, [visible]);
   const policy = (
     <button className="bare" onClick={() => call("policy").catch(F)}>
       <ShieldCheck />
@@ -268,7 +317,8 @@ function App() {
         </button>
       </header>
       <nav>
-        {pages.map((p, i) => {
+        {[1, 0, 2, 3, 4].map((i) => {
+          const p = pages[i];
           const Icon = icons[i];
           return (
             <button
@@ -283,7 +333,7 @@ function App() {
           );
         })}
       </nav>
-      <main key={page}>
+      <main key={page} className={page === 1 && !saved ? "live" : ""}>
         <article>
           {inv?.pending != null && (
             <div className="row panel warn">
@@ -341,7 +391,7 @@ function App() {
                         : "Client detected",
                   )}
                 </div>
-                <h1>WORLD OF TANKS</h1>
+                <h1>World of Tanks</h1>
                 <div className="meta">
                   {game
                     ? game.realm +
@@ -351,6 +401,7 @@ function App() {
                       game.build
                     : "PC　 /　 Windows"}
                 </div>
+                {game && <p>{game.root}</p>}
                 <div className="row">
                   {game ? (
                     <button
@@ -373,7 +424,7 @@ function App() {
                 <h2 className="grow">{t("Mod manager")}</h2>
                 {installButton}
               </div>
-              <div className="grid">
+              <div className="inventory">
                 <div className="panel">
                   <div className="row">
                     <Layers />
@@ -396,16 +447,6 @@ function App() {
                       ))
                     : emptyView}
                 </div>
-                <button
-                  className="panel portal"
-                  onClick={() => call("hub").catch(F)}
-                >
-                  <Compass />
-                  <h2>Mod Hub</h2>
-                  <span>
-                    {t("Live catalog in browser")} <ExternalLink />
-                  </span>
-                </button>
               </div>
               <div className="row section">
                 {policy}
@@ -416,6 +457,56 @@ function App() {
                 </button>
               </div>
             </>
+          ) : page === 1 ? (
+            <div className="row tabs">
+              <button aria-pressed={!saved} onClick={() => setSaved(false)}>
+                Mod Hub
+              </button>
+              <button aria-pressed={saved} onClick={() => setSaved(true)}>
+                {t("Saved mods")}
+              </button>
+              {!saved && (
+                <form
+                  className="search grow row"
+                  onSubmit={(ev) => {
+                    ev.preventDefault();
+                    portal(query.trim() ? "search" : "home");
+                  }}
+                >
+                  <input
+                    value={query}
+                    maxLength={120}
+                    onChange={(ev) => setQuery(ev.target.value)}
+                    type="search"
+                    placeholder={t("Search Mod Hub")}
+                    aria-label={t("Search Mod Hub")}
+                  />
+                  <button title={t("Search Mod Hub")}>
+                    <Search />
+                  </button>
+                </form>
+              )}
+              {!saved && (
+                <>
+                  <span> wgmods.net </span>
+                  <button title={t("Back")} onClick={() => portal("back")}>
+                    <ArrowLeft />
+                  </button>
+                  <button title={t("Refresh")} onClick={() => portal("reload")}>
+                    <RefreshCw />
+                  </button>
+                  <button
+                    title={t("Home")}
+                    onClick={() => {
+                      setQuery("");
+                      portal("home");
+                    }}
+                  >
+                    <Home />
+                  </button>
+                </>
+              )}
+            </div>
           ) : (
             <div className="row heading">
               <h2 className="grow">{t(pages[page])}</h2>
@@ -424,7 +515,16 @@ function App() {
             </div>
           )}
           <Suspense fallback={<p>…</p>}>
-            {page === 1 && (
+            {page === 1 && !saved && (
+              <div ref={host} className="viewport">
+                <Compass />
+                <p>{t("Loading Mod Hub…")}</p>
+              </div>
+            )}
+            {page === 1 && saved && localStorage.lastSelection && (
+              <Recent t={t} install={install} />
+            )}
+            {page === 1 && saved && (
               <Library
                 t={t}
                 fail={F}
@@ -654,3 +754,27 @@ function App() {
   );
 }
 export default App;
+
+function Recent({
+  t,
+  install,
+}: {
+  t: (s: string) => string;
+  install: (e: Entry) => void;
+}) {
+  const e = read("lastSelection", null);
+  return (
+    <div className="row panel">
+      <div className="grow">
+        <h3>{e.title}</h3>
+        <p>
+          {t("Last selection")} · {new Date(e.time).toLocaleString()} ·{" "}
+          {e.version || t("Compatibility unknown")}
+        </p>
+      </div>
+      <button onClick={() => install({ ...empty, ...e })}>
+        {t("Install")}
+      </button>
+    </div>
+  );
+}

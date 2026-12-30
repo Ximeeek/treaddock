@@ -16,8 +16,7 @@
   height: 100vh;
   display: flex;
   flex-direction: column;
-  background:
-    radial-gradient(ellipse at 70% 0%, #242a2d, transparent 70%), #121618;
+  background: #141719;
 }
 button,
 select,
@@ -29,7 +28,7 @@ textarea {
   border: 1px solid #41494c;
   border-radius: 4px;
   padding: 0 15px;
-  height: 39px;
+  min-height: 36px;
   min-width: 0;
 }
 button {
@@ -39,7 +38,7 @@ button {
   justify-content: center;
   cursor: pointer;
   font-weight: 600;
-  white-space: nowrap;
+  white-space: normal;
   transition:
     background 0.15s,
     color 0.15s,
@@ -135,7 +134,7 @@ footer {
   flex: none;
 }
 header {
-  height: 50px;
+  height: 40px;
   background: #14181a;
   gap: 0;
 }
@@ -184,7 +183,7 @@ header select {
   margin-right: 8px;
 }
 nav {
-  height: 58px;
+  height: 46px;
   background: #1a1f22;
   border-block: 1px solid #303639;
   padding: 0 30px;
@@ -243,17 +242,14 @@ article {
   }
 }
 .hero {
-  background:
-    linear-gradient(90deg, #0d1012b3, transparent 70%),
-    url(/armor.webp) center center/cover;
   display: flex;
   flex-direction: column;
-  justify-content: center;
-  padding: clamp(22px, 3.8vw, 60px);
-  min-height: clamp(225px, 25vw, 370px);
-  border: 1px solid #505356;
-  border-radius: 6px;
-  box-shadow: 0 12px 35px #0003;
+  align-items: flex-start;
+  padding: 24px;
+  background:
+    linear-gradient(90deg, #202427 33%, #20242744),
+    url(/armor.webp) right 46% / 65% auto no-repeat;
+  border-left: 3px solid var(--accent);
 }
 .kicker,
 .meta,
@@ -361,8 +357,8 @@ p {
 }
 .panel,
 .empty {
-  background: linear-gradient(110deg, #22282b, #1b2023);
-  padding: 21px 23px;
+  background: #202427;
+  padding: 16px 18px;
   border: 1px solid var(--edge);
   border-radius: 5px;
   margin-bottom: 12px;
@@ -376,7 +372,7 @@ p {
 }
 .empty {
   gap: 20px;
-  min-height: 116px;
+  min-height: 76px;
 }
 .panel .empty {
   background: none;
@@ -392,33 +388,6 @@ p {
   height: 37px;
   color: #879194;
   stroke-width: 1.3;
-}
-.portal {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  background:
-    repeating-radial-gradient(
-      ellipse at 115% 110%,
-      transparent 0 14px,
-      #cda47718 15px 16px,
-      transparent 17px 24px
-    ),
-    linear-gradient(120deg, #302b25, #21262a);
-  border-color: #514637;
-  gap: 8px;
-}
-.portal > svg {
-  color: var(--accent);
-  width: 34px;
-  height: 34px;
-  margin-bottom: 12px;
-}
-.portal span {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  font-size: 13px;
 }
 .filters {
   margin-bottom: 20px;
@@ -517,4 +486,134 @@ footer {
   .filters select {
     padding: 0 7px;
   }
+}
+header select,
+header button {
+  min-height: 0;
+}
+nav {
+  padding-inline: 20px;
+}
+nav button[aria-current] {
+  background: #302b24;
+}
+.brand {
+  font: 700 16px Bahnschrift;
+  padding-left: 22px;
+}
+.brand img {
+  width: 26px;
+}
+.primary {
+  background: #ffad50;
+  box-shadow: none;
+}
+.hero h1 {
+  font: 600 32px Bahnschrift;
+  margin: 12px 0 4px;
+}
+.hero .row {
+  margin-top: 16px;
+}
+.hero .meta,
+.kicker {
+  font: 14px "Segoe UI";
+  letter-spacing: 0;
+  text-transform: none;
+}
+.hero p {
+  color: #ddd;
+}
+article {
+  max-width: 1180px;
+}
+.live article {
+  padding: 0;
+  max-width: none;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  animation: none;
+}
+.tabs {
+  gap: 4px;
+  padding: 5px 20px;
+  border-bottom: 1px solid var(--edge);
+  background: #191d20;
+}
+.tabs button {
+  background: transparent;
+  border: 0;
+  color: #b9c1c3;
+  font-size: 13px;
+  min-height: 32px;
+  padding: 0 12px;
+}
+.tabs button:hover,
+.tabs [aria-pressed="true"] {
+  background: #303639;
+  color: var(--accent);
+}
+.tabs span {
+  font-size: 12px;
+  color: #acb5bb;
+}
+.viewport {
+  flex: 1;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+}
+.viewport svg {
+  color: var(--accent);
+}
+.panel,
+.empty {
+  border: 0;
+  border-bottom: 1px solid #34393d;
+  border-radius: 0;
+  margin-bottom: 2px;
+}
+.filters {
+  flex-wrap: wrap;
+}
+.filters input {
+  min-width: 180px;
+}
+footer {
+  padding-inline: 22px;
+  height: 28px;
+}
+.overlay {
+  inset: 40px 0 0;
+}
+
+.section:empty {
+  display: none;
+}
+.row.section:has(+ .empty) {
+  margin-bottom: 10px;
+}
+
+.tabs {
+  padding-block: 7px;
+  gap: 6px;
+}
+.search {
+  margin-inline: 14px;
+  max-width: 680px;
+  background: #101315;
+  border: 1px solid #44494d;
+  border-radius: 4px;
+}
+.search input {
+  background: none;
+  border: none;
+  min-height: 32px;
+}
+.search:focus-within {
+  border-color: var(--accent);
+}
+.tabs span {
+  margin-left: auto;
 }

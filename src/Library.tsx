@@ -145,20 +145,6 @@ export default function Library({
   }
   return (
     <>
-      <div className="row panel">
-        <div className="grow">
-          <h3>{t("Live catalog in browser")}</h3>
-          <p>
-            {t(
-              "Use Mod Hub for current versions, screenshots, verification and downloads. Saved entries below are local notes.",
-            )}
-          </p>
-        </div>
-        <button className="primary" onClick={() => call("hub").catch(fail)}>
-          {t("Open Mod Hub")}
-          <ExternalLink />
-        </button>
-      </div>
       <div className="row section">
         <h2 className="grow">{t("Saved mods")}</h2>
         <button onClick={() => E(empty)}>

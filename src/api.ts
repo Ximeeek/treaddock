@@ -8,6 +8,7 @@ export type Game = {
   steam: boolean;
 };
 export type Entry = {
+  link?: string;
   id: number;
   title: string;
   author: string;
@@ -63,6 +64,12 @@ export type Translate = (key: string) => string;
 export const mb = (n: number) => (n / 1048576).toFixed(1) + " MB";
 export const cats = ["Modpacks", "Interface", "Audio", "Visuals", "Other"];
 export const pl: Record<string, string> = {
+  "Last selection": "Ostatni wybór",
+  "Search Mod Hub": "Szukaj w Mod Hub",
+  Back: "Wstecz",
+  "Loading Mod Hub…": "Ładowanie Mod Hub…",
+  "Open a listing and choose a direct Mod Hub package.":
+    "Otwórz stronę moda i wybierz bezpośredni pakiet z Mod Hub.",
   Home: "Start",
   Discover: "Odkrywaj",
   Installed: "Zainstalowane",
