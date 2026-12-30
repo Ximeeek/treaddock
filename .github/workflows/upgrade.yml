@@ -1,0 +1,62 @@
+name: Installed upgrade smoke
+on:
+  workflow_dispatch:
+    inputs:
+      verified_sha256:
+        description: SHA256 printed by the published_release signature test
+        type: string
+        required: true
+permissions:
+  contents: read
+  actions: read
+jobs:
+  upgrade:
+    runs-on: windows-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 52740215323
+          name: windows-preview
+          path: old
+      - name: Fetch the signed stable build and compare verified digest
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERIFIED_SHA256: ${{ inputs.verified_sha256 }}
+        run: |
+          gh release download v0.2.0 --repo Ximeeek/treaddock --pattern TreadDock_0.2.0_x64-setup.exe
+          if ($env:VERIFIED_SHA256 -notmatch '^[a-f0-9]{64}$' -or (Get-FileHash TreadDock_0.2.0_x64-setup.exe).Hash -ne $env:VERIFIED_SHA256) { throw 'Unsigned or changed build' }
+      - name: Install original preview, seed synthetic profile, update and relaunch
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $exe="$env:LOCALAPPDATA\TreadDock\treaddock.exe"
+          $manager="$env:LOCALAPPDATA\app.treaddock.desktop\manager"
+          function Install-TreadDock([string]$file,[string[]]$flags) {
+            $setup=Start-Process -FilePath (Resolve-Path $file).Path -ArgumentList $flags -Wait -PassThru -WindowStyle Hidden
+            if ($setup.ExitCode) { throw "NSIS exit $($setup.ExitCode)" }
+          }
+          function Test-TreadDock([string]$version) {
+            $actual=(Get-Item $exe).VersionInfo.ProductVersion
+            if (!$actual.StartsWith($version)) { throw "Expected $version, got $actual" }
+            $p=Start-Process -FilePath $exe -ArgumentList '--benchmark' -PassThru -WindowStyle Hidden
+            $marker="$env:TEMP\treaddock-$($p.Id).tti"
+            for ($n=0; $n -lt 200 -and !(Test-Path $marker); $n++) { Start-Sleep -Milliseconds 100 }
+            if ($p.HasExited -or !(Test-Path $marker)) { throw "Launch failure $actual" }
+            Write-Output "Installed $actual reached interactive marker"
+            [void]$p.CloseMainWindow()
+            if (!$p.WaitForExit(6000)) { throw 'Failed to close installed application' }
+          }
+          Install-TreadDock old/TreadDock_0.1.0_x64-setup.exe @('/S')
+          Test-TreadDock '0.1.0'
+          $profile=@{installed=@(@{id=42;version='0.0.0';title='Synthetic fixture';root='C:\Fixture';hash=('0'*64);files=@()});pending=$null;undo=$null}
+          $profile | ConvertTo-Json -Depth 6 | Set-Content "$manager\inventory.json" -Encoding utf8NoBOM
+          '["C:\\Fixture"]' | Set-Content "$manager\clients.json" -Encoding utf8NoBOM
+          $before=(Get-FileHash "$manager\inventory.json","$manager\clients.json").Hash
+          Install-TreadDock TreadDock_0.2.0_x64-setup.exe @('/S','/UPDATE')
+          Test-TreadDock '0.2.0'
+          $after=(Get-FileHash "$manager\inventory.json","$manager\clients.json").Hash
+          if (Compare-Object $before $after) { throw 'Manager state changed' }
+          Write-Output 'Inventory and manual client settings preserved'

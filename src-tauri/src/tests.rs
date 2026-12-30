@@ -249,3 +249,93 @@ fn signed_version_and_corruption() {
             .is_err()
     );
 }
+
+// Opt in after publication. Verifies the public GitHub redirect chain and
+// version-bound signature, then discards the installer without executing it.
+#[test]
+#[ignore = "requires a published release and network"]
+fn published_release() {
+    #[allow(deprecated)]
+    let _ = rustls::crypto::ring::default_provider().install_default();
+    use tauri::test::{mock_builder, mock_context, noop_assets};
+    use tauri_plugin_updater::UpdaterExt;
+    let mut ctx = mock_context(noop_assets());
+    ctx.package_info_mut().version = "0.1.0".parse().unwrap();
+    ctx.config_mut().plugins.0.insert(
+        "updater".into(),
+        serde_json::json!({
+            "pubkey":include_str!("../stable.pub").trim(),"requireSignedVersion":true
+        }),
+    );
+    let app = mock_builder()
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .build(ctx)
+        .unwrap();
+    let updater = app
+        .updater_builder()
+        .endpoints(vec![
+            "https://github.com/Ximeeek/treaddock/releases/latest/download/latest.json"
+                .parse()
+                .unwrap(),
+        ])
+        .unwrap()
+        .configure_client(|c| c.redirect(super::update::redirects()))
+        .build()
+        .unwrap();
+    let update = tauri::async_runtime::block_on(updater.check())
+        .unwrap()
+        .unwrap();
+    assert_eq!(update.version, env!("CARGO_PKG_VERSION"));
+    assert_eq!(
+        update.download_url.as_str(),
+        format!(
+            "https://github.com/Ximeeek/treaddock/releases/download/v{0}/TreadDock_{0}_x64-setup.exe",
+            update.version
+        )
+    );
+    let dir = tempdir().unwrap();
+    let path = dir.path().join("release.exe");
+    super::download::stream(
+        update.download_url.clone(),
+        &path,
+        32 * 1024 * 1024,
+        &work(),
+    )
+    .unwrap();
+    let mut bytes = fs::read(path).unwrap();
+    update.verify(&bytes).unwrap();
+    use sha2::{Digest, Sha256};
+    println!(
+        "Verified {} SHA256 {:x}",
+        update.version,
+        Sha256::digest(&bytes)
+    );
+    bytes[0] ^= 1;
+    assert!(update.verify(&bytes).is_err());
+}
+
+#[test]
+fn busy_session_excludes_restart() {
+    let state = super::State::default();
+    let operation = state.session.lock().unwrap();
+    assert!(state.session.try_lock().is_err());
+    drop(operation);
+    assert!(state.session.try_lock().is_ok());
+}
+
+#[test]
+fn failed_transport_leaves_no_artifact() {
+    #[allow(deprecated)]
+    let _ = rustls::crypto::ring::default_provider().install_default();
+    let dir = tempdir().unwrap();
+    let path = dir.path().join("broken.zip");
+    let err = super::download::stream(
+        "https://127.0.0.1/broken.zip".parse().unwrap(),
+        &path,
+        32,
+        &work(),
+    )
+    .unwrap_err();
+    assert!(err.downcast_ref::<reqwest::Error>().is_some());
+    assert!(!path.exists());
+}
