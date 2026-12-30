@@ -1,12 +1,36 @@
 # Windows performance gate
 
+## 0.4.0 local NSIS build, 30 December 2026
+
+Windows x64, release build extracted from the NSIS installer. A byte comparison with the Cargo output found only the three-byte bundle marker change from UNK to NSS. Tests used a dedicated WebView2 profile and the isolated benchmark manager. No real client files were modified.
+
+| Measurement | Result |
+|---|---|
+| Start to interactive, three runs | 338, 351, 331 ms. Median 338 ms |
+| Process tree at rest | 7 processes, summed working set 371.81 → 381.08 MiB, private bytes 208.84 → 207.24 MiB |
+| Idle CPU, Home | 0.0052% of the machine over 60 s after 8 s settling |
+| Scroll interval p95 | 3.3 ms over 120 animation frames with 48 cards loaded |
+| Search to next painted result p95 | 221.9 ms for 20 queries, including 210 ms debounce |
+| Thumbnail cache cost | Six 237 × 133 PNGs, 363,239 payload bytes and 380,928 bytes on disk |
+| Thumbnail memory comparison | +6.02 MiB working set and +8.09 MiB private bytes between medians |
+
+Startup and idle used scripts/measure.ps1 with the extracted executable and no remote debugger. Startup is an IPC marker after initial status and two animation frames. Working sets can count shared pages more than once. Very low idle measurements are sensitive to timer quantization. Compare with the 0.3.0 results cautiously because the start view and fixture differ.
+
+For scrolling and search, the packaged WebView2 ran at 1155 × 763 using a local CDP connection. The test loaded two pages of a 500-entry synthetic export reusing six already cached images. It moved the scroll position on animation frames, then entered unique numeric search terms and waited for the matching title plus one frame. These timings exclude the publisher network. The frame interval is not a GPU frame-time benchmark. Working set reached 581.41 MiB after repeated high-DPI screenshot capture, pagination and search in that instrumented process tree.
+
+For the thumbnail comparison, six separate runs at default size displayed the same six listings, alternating the presence of cached image URLs in the order off, on, on, off, off, on. Measurements followed a 2.5 s settling period. The median working set rose from 383.77 to 389.79 MiB and private bytes from 223.71 to 231.80 MiB. This small sample does not predict the cost of a long session with large unique images.
+
+An isolated packaged session exercised the public [Replay Manager listing](https://wgmods.net/22/) through a local test export. Version 3.9.2 for WoT 2.4.2.2 came directly from the listing's media link. The app rejected a deliberately mismatched SHA-256, canceled a retry, and inspected five WOTMOD files. The observed ZIP digest was cd76642209ffbc4d501a9e44f4c88b4c6bf1f3788ac9e9072db3f5c931faeb5b. This is a measurement, not an author signature. A subsequent preview with the digest pinned installed all five into a disposable client. The inventory survived reopening. Undo removed all five files. No third-party installer or mod code ran.
+
+See the [design review](design-review.md) and [catalog limits](catalog.md).
+
 ## 0.3.0 local NSIS build, 30 December 2026
 
 The extracted executable ran three times with a dedicated WebView2 profile. The interactive marker arrived in 310, 310 and 316 ms. The third launch ran the opt-in fixture after the marker. With the window open after that workload, a 60-second idle sample across TreadDock and its six child processes used 0.184% of machine CPU. Summed working set went from 355.35 to 361.89 MiB and private bytes from 193.68 to 218.89 MiB. Shared pages may count more than once. Another copy of 0.2.0 was open outside the measured process tree. The measurement script's unrelated-process guard was omitted in a temporary copy. These numbers describe one shared machine and include WebView2.
 
 The 50,000-entry SQLite benchmark reported 7.472 ms p95 query time. Synthetic Saved mods in Chrome measured 128.3 ms p95 input to result and 3.2 ms p95 scroll frame interval. These measure the paged library, not the 11-title Discover index. In the packaged interface, search, filters, variant selection, cancellation, retry and real download preview were exercised. WebView2 forced scaling at 125% and 150% reduced the effective viewport to 928 × 608 and 774 × 507. At the latter size the sidebar scrolls vertically. Separate English and Polish Chrome layout checks covered 1024 × 768 through 1920 × 1080.
 
-Run python scripts/discover.py after npm run build to replay the isolated UI test. For a live ZIP and WOTMOD test, run cargo test --release --locked --manifest-path src-tauri/Cargo.toml --lib publisher_preview_and_rollback -- --ignored. It writes only to disposable game folders.
+Run python scripts/discover.py after npm run build to replay the isolated UI test. The old GitHub release fixture was retired with the snapshot in 0.4.0.
 
 ## Earlier measurements
 
