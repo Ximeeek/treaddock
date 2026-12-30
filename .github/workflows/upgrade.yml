@@ -14,21 +14,17 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 8
     steps:
-      - uses: actions/download-artifact@v4
-        with:
-          github-token: ${{ github.token }}
-          run-id: 52740215323
-          name: windows-preview
-          path: old
       - name: Fetch the signed stable build and compare verified digest
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
           VERIFIED_SHA256: ${{ inputs.verified_sha256 }}
         run: |
-          gh release download v0.2.0 --repo Ximeeek/treaddock --pattern TreadDock_0.2.0_x64-setup.exe
-          if ($env:VERIFIED_SHA256 -notmatch '^[a-f0-9]{64}$' -or (Get-FileHash TreadDock_0.2.0_x64-setup.exe).Hash -ne $env:VERIFIED_SHA256) { throw 'Unsigned or changed build' }
-      - name: Install original preview, seed synthetic profile, update and relaunch
+          gh release download v0.2.0 --repo Ximeeek/treaddock --pattern TreadDock_0.2.0_x64-setup.exe --dir old
+          if ($LASTEXITCODE -or (Get-FileHash old/TreadDock_0.2.0_x64-setup.exe).Hash -ne 'F5E07495C466E7D3555E100559F484B66987C5D6A60518D00E66FF884180BF19') { throw 'Previous installer changed' }
+          gh release download v0.3.0 --repo Ximeeek/treaddock --pattern TreadDock_0.3.0_x64-setup.exe
+          if ($env:VERIFIED_SHA256 -notmatch '^[a-f0-9]{64}$' -or (Get-FileHash TreadDock_0.3.0_x64-setup.exe).Hash -ne $env:VERIFIED_SHA256) { throw 'Unsigned or changed build' }
+      - name: Install previous stable, seed synthetic profile, update and relaunch
         shell: pwsh
         run: |
           $ErrorActionPreference='Stop'
@@ -49,14 +45,14 @@ jobs:
             [void]$p.CloseMainWindow()
             if (!$p.WaitForExit(6000)) { throw 'Failed to close installed application' }
           }
-          Install-TreadDock old/TreadDock_0.1.0_x64-setup.exe @('/S')
-          Test-TreadDock '0.1.0'
+          Install-TreadDock old/TreadDock_0.2.0_x64-setup.exe @('/S')
+          Test-TreadDock '0.2.0'
           $profile=@{installed=@(@{id=42;version='0.0.0';title='Synthetic fixture';root='C:\Fixture';hash=('0'*64);files=@()});pending=$null;undo=$null}
           $profile | ConvertTo-Json -Depth 6 | Set-Content "$manager\inventory.json" -Encoding utf8NoBOM
           '["C:\\Fixture"]' | Set-Content "$manager\clients.json" -Encoding utf8NoBOM
           $before=(Get-FileHash "$manager\inventory.json","$manager\clients.json").Hash
-          Install-TreadDock TreadDock_0.2.0_x64-setup.exe @('/S','/UPDATE')
-          Test-TreadDock '0.2.0'
+          Install-TreadDock TreadDock_0.3.0_x64-setup.exe @('/S','/UPDATE')
+          Test-TreadDock '0.3.0'
           $after=(Get-FileHash "$manager\inventory.json","$manager\clients.json").Hash
           if (Compare-Object $before $after) { throw 'Manager state changed' }
           Write-Output 'Inventory and manual client settings preserved'

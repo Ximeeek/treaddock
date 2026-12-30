@@ -10,7 +10,7 @@ After publishing, verify with the following command.
 cargo test --release --locked --manifest-path src-tauri/Cargo.toml --lib published_release -- --ignored --nocapture
 ```
 
-The test simulates a 0.1.0 client with today's trust configuration. It downloads the public artifact, verifies it, prints SHA-256 and rejects a changed byte. Supply that verified digest to the installed upgrade smoke workflow. It uses the original CI build of 0.1.0 and a disposable Windows runner. The original 0.1.0 executable has no feed, so this first upgrade requires starting the signed NSIS installer separately. The smoke test checks installed versions, startup markers and synthetic manager state. It cannot prove a historical automatic restart or preserve an owner's actual profile.
+The test simulates a 0.1.0 client with today's trust configuration. It downloads the public artifact, verifies it, prints SHA-256 and rejects a changed byte. Supply that verified digest to the installed upgrade smoke workflow. It installs the hash-pinned 0.2.0 release on a disposable Windows runner and upgrades to 0.3.0 using the verified installer. The smoke test checks installed versions, startup markers and synthetic manager state. It does not exercise the in-app restart prompt.
 
 ## Offline updater fixture
 
