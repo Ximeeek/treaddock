@@ -3,6 +3,7 @@ import json
 import os
 from pathlib import Path
 import subprocess
+import winreg
 import time
 import urllib.request
 from playwright.sync_api import sync_playwright
@@ -23,15 +24,18 @@ endpoint = "http://127.0.0.1:9496"
 env = dict(os.environ, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS="--remote-debugging-port=9496 --disable-backgrounding-occluded-windows")
 
 def attach(pw):
-    for _ in range(120):
+    for i in range(40):
         try:
-            targets = json.load(urllib.request.urlopen(endpoint+"/json/list", timeout=1))
+            targets = json.load(urllib.request.urlopen(endpoint+"/json/list", timeout=.4))
             if any("tauri.localhost" in item["url"] for item in targets):
                 browser = pw.chromium.connect_over_cdp(endpoint, timeout=6000)
                 return next(p for c in browser.contexts for p in c.pages if "tauri.localhost" in p.url)
-        except (OSError, StopIteration):
-            pass
-        time.sleep(.5)
+        except (OSError, StopIteration) as error:
+            if i % 10 == 5:
+                print("Waiting on WebView",type(error),str(error),old.poll(),flush=True)
+                subprocess.run(["pwsh","-NoProfile","-Command",
+                    "Get-Process treaddock,msedgewebview2 -ErrorAction SilentlyContinue | Select-Object Name,Id,SessionId,MainWindowTitle; Get-CimInstance Win32_Process -Filter \"Name='msedgewebview2.exe'\" | ForEach-Object { if($_.CommandLine -match '--remote-debugging-port=([0-9]+)'){$matches[1]} }; Get-NetTCPConnection -LocalPort 9496 -ErrorAction SilentlyContinue"])
+        time.sleep(.25)
     raise RuntimeError("No installed WebView2 process")
 
 def installed_version():
@@ -41,10 +45,16 @@ def installed_version():
 def button(page, name):
     return page.get_by_role("button", name=name, exact=True)
 
+if os.environ.get("RUNNER_ENVIRONMENT") != "github-hosted":
+    raise RuntimeError("Only run this on a disposable GitHub runner")
+# Scope WebView arguments to the app on the disposable runner so NSIS relaunch inherits them.
+with winreg.CreateKey(winreg.HKEY_CURRENT_USER, r"Software\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments") as key:
+    for name in ("treaddock.exe","app.treaddock.desktop"):
+        winreg.SetValueEx(key,name,0,winreg.REG_SZ,env["WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS"])
 with sync_playwright() as pw:
     print("Installed", installed_version(), flush=True)
     assert installed_version().startswith("0.3.0")
-    old = subprocess.Popen([str(exe)], env=env)
+    old = subprocess.Popen([str(exe)], env=env, cwd=exe.parent)
     p = attach(pw)
     try:
         # Exercise real settings persistence, automatic detection, dismissal and rediscovery.
