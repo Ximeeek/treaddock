@@ -4,13 +4,13 @@ Independent Windows x64 companion for World of Tanks PC. No affiliation with War
 
 ## Use
 
-1. Discover opens Mod Hub in an isolated WebView2 pane. Type a title and press Enter. Use the publisher's category, language, version and sorting controls. Open the mod's detail page for authorship, review status, requirements and release notes.
+1. Discover searches a local snapshot of author releases. Filter by category and exact WoT version, or sort by title. Open a row for variants, release links and a live asset check. WG Mods opens separately in your default browser.
 2. Check Home for your detected game. Choose Settings → Add game if needed. Game Center or Steam handles sign-in, repair and game updates.
-3. Close the game. From a numeric mod detail page choose Download Mod, pick the publisher's version and confirm the selection. Supported packages open a TreadDock preview prompt. Check the listing ID, URL and version before choosing **Download and inspect**. Some links and interactive flows are unsupported.
+3. Close the game. Choose Install on a result or variant, then Download and inspect. Compare the release, version and destination before confirming. Only compatible packages can reach preview.
 4. Check destinations, signatures, dependencies and [Fair Play rules](https://worldoftanks.eu/en/content/guide/fair-play/prohibited-mods/). Authorize external installers separately. Their changes cannot be tracked or undone. Use Installed → Install mod for manual packages.
 5. Under Installed, update, remove or undo managed changes. Keep the game closed until work finishes. Use Recover after an interruption.
 
-Saved mods searches local bookmarks. The last selected package is timestamped and can become stale. Recheck it on Mod Hub. The live publisher page requires connectivity and has its own cookies, analytics and language controls. See [coverage and limitations](docs/scope.md).
+Saved mods searches local WG Mods bookmarks. Check legacy selections for current availability before using them. See [coverage and limitations](docs/scope.md).
 
 ## Build
 
