@@ -146,7 +146,7 @@ export default function Library({
   return (
     <>
       <div className="row section">
-        <h2 className="grow">{t("Saved mods")}</h2>
+        <div className="grow" />
         <button onClick={() => E(empty)}>
           <BookmarkPlus />
           {t("Save mod")}

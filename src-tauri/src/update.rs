@@ -77,11 +77,17 @@ impl Channel {
         self.ready = None;
         Ok(json!({}))
     }
-    pub fn download(&mut self, dir: &Path, work: &Work) -> Result<()> {
+    pub fn download(&mut self, dir: &Path, work: &Work, length: impl FnOnce(u64)) -> Result<()> {
         let u = self.release.as_ref().context("Check first")?;
         let tmp = TempDir::new_in(dir)?;
         let path = tmp.path().join("update.exe");
-        download::stream(u.download_url.clone(), &path, 32 * 1024 * 1024, work)?;
+        download::stream_with_length(
+            u.download_url.clone(),
+            &path,
+            32 * 1024 * 1024,
+            work,
+            length,
+        )?;
         work.check()?;
         u.verify(&fs::read(path)?)?;
         work.check()?;

@@ -8,6 +8,15 @@ use std::{
 };
 
 pub fn stream(url: Url, dest: &Path, max: u64, work: &Work) -> Result<()> {
+    stream_with_length(url, dest, max, work, |_| {})
+}
+pub fn stream_with_length(
+    url: Url,
+    dest: &Path,
+    max: u64,
+    work: &Work,
+    length: impl FnOnce(u64),
+) -> Result<()> {
     ensure!(
         url.scheme() == "https"
             && url.username().is_empty()
@@ -36,6 +45,7 @@ pub fn stream(url: Url, dest: &Path, max: u64, work: &Work) -> Result<()> {
         expected.unwrap_or(0) <= max && fs2::available_space(dest.parent().unwrap())? > max,
         "Size or free space limit"
     );
+    length(expected.unwrap_or_default());
     let mut file = File::create_new(dest)?;
     let (_, size) = work.copy(response, &mut file, max)?;
     ensure!(

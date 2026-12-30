@@ -7,8 +7,16 @@ export type Game = {
   available: boolean;
   steam: boolean;
 };
+export type Query = {
+  text: string;
+  version: string;
+  category: string;
+  order: string;
+  page: number;
+  source?: string;
+};
 export type Entry = {
-  asset?: number;
+  query?: Query;
   expected?: string;
   link?: string;
   id: number;
@@ -67,9 +75,54 @@ export const mb = (n: number) =>
   n > 0 && n < 104858
     ? Math.ceil(n / 1024) + " KB"
     : (n / 1048576).toFixed(1) + " MB";
-export const cats = ["Modpacks", "Interface", "Audio", "Visuals", "Other"];
+export const cats = [
+  "Damage Panels",
+  "Modpacks",
+  "Hangars",
+  "Icons",
+  "Crosshairs",
+  "Skins",
+  "Sounds",
+  "User Interface",
+  "Minimaps",
+  "Other",
+  "Models",
+  "Stats",
+  "Tools",
+];
 export const pl: Record<string, string> = {
   "All versions": "Wszystkie wersje",
+  "Local export": "Plik lokalny",
+  Offline: "Offline",
+  Details: "Szczegóły",
+  Saved: "Zapisano",
+  "Release notes": "Lista zmian",
+  "Checking…": "Sprawdzanie…",
+  Popular: "Popularne",
+  Updated: "Zaktualizowane",
+  New: "Nowe",
+  loaded: "wczytano",
+  "Load more": "Wczytaj więcej",
+  "Import catalog": "Importuj katalog",
+  "Live catalog unavailable": "Katalog online niedostępny",
+  "WG Mods has no confirmed public feed for TreadDock. You can still use saved mods or import a trusted TreadDock JSON file.":
+    "WG Mods nie udostępnia potwierdzonego źródła danych dla TreadDock. Możesz użyć zapisanych modów lub zaimportować zaufany plik JSON TreadDock.",
+  "No package available": "Brak paczki",
+  "Damage Panels": "Panele uszkodzeń",
+  Hangars: "Garaże",
+  Icons: "Ikony",
+  Crosshairs: "Celowniki",
+  Skins: "Skórki",
+  Sounds: "Dźwięki",
+  "User Interface": "Interfejs",
+  Minimaps: "Minimapy",
+  Models: "Modele",
+  Stats: "Statystyki",
+  Tools: "Narzędzia",
+  "Preview a package before changing game files.":
+    "Sprawdź paczkę przed zmianą plików gry.",
+  "Downloads and changes to your mods will appear here.":
+    "Tutaj pojawią się pobrania i zmiany w modach.",
   Garage: "Garaż",
   Battle: "Bitwa",
   Progress: "Postępy",

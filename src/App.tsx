@@ -33,7 +33,7 @@ import {
   type Mod,
   type Release,
 } from "./api";
-import Discover, { variants } from "./Discover";
+import Discover from "./Discover";
 import "./App.css";
 const Library = lazy(() => import("./Library")),
   Install = lazy(() => import("./Install"));
@@ -44,7 +44,7 @@ type Log = { time: string; name: string; error: boolean };
 const read = (key: string, d: unknown) =>
   JSON.parse(localStorage.getItem(key) ?? JSON.stringify(d));
 function App() {
-  const [page, G] = useState(1),
+  const [page, G] = useState(0),
     [saved, setSaved] = useState(false),
     [language, L] = useState(localStorage.lang || "en"),
     [state, S] = useState<Status | undefined>(read("cached", null)),
@@ -59,6 +59,7 @@ function App() {
     | "success"
     | "failure"
     | "cancelled";
+  const [total, setTotal] = useState(0);
   const [phase, transition] = useState<Phase>("browsing");
   const [busy, B] = useState(""),
     [bytes, N] = useState(0),
@@ -110,6 +111,7 @@ function App() {
     if (op === "preview") transition("downloading");
     B(op);
     N(0);
+    setTotal(0);
     F("");
     try {
       const result = await call<T>(op, args);
@@ -117,7 +119,7 @@ function App() {
       if (op === "add" && result) apply(result as unknown as Status);
       if (["remove", "undo", "recover", "clean", "install"].includes(op))
         await refresh();
-      
+
       if (op === "download") U((u) => ({ ...u, ready: true }));
       if (
         !["check", "add", "play"].includes(op) &&
@@ -146,7 +148,7 @@ function App() {
       B("");
     }
   }
-  const [checking,setChecking]=useState(false);
+  const [checking, setChecking] = useState(false);
   const pause = useRef(false);
   pause.current = !!busy || !!entry || !!confirm;
   useEffect(() => {
@@ -157,6 +159,7 @@ function App() {
     const validating = listen("validating", () =>
       transition((prev) => (prev === "downloading" ? "validating" : prev)),
     );
+    const sizes = listen<number>("update-size", (e) => setTotal(e.payload));
     const un = listen<number>("bytes", (e) => N(e.payload));
     refresh().then(() =>
       requestAnimationFrame(() =>
@@ -175,7 +178,11 @@ function App() {
       try {
         const result = await call<Release>("check");
         if (result.disabled) return;
-        if (!ended && result.version && result.version !== localStorage.dismissed)
+        if (
+          !ended &&
+          result.version &&
+          result.version !== localStorage.dismissed
+        )
           U(result);
         delay = 6 * 3600000;
       } catch {
@@ -189,6 +196,7 @@ function App() {
       ended = true;
       clearTimeout(timer);
       validating.then((fn) => fn());
+      sizes.then((fn) => fn());
       un.then((fn) => fn());
     };
   }, []);
@@ -202,6 +210,10 @@ function App() {
     F("");
   }
   const install = (e: Entry = empty) => {
+    if (busy) {
+      F(t("Working"));
+      return;
+    }
     if (!game) {
       F(t("Select a client in Settings."));
       return;
@@ -224,8 +236,8 @@ function App() {
   );
   const installButton = (
     <button
-      className="primary"
-      disabled={blocked || running}
+      className={page === 0 ? "" : "primary"}
+      disabled={blocked || running || !game}
       onClick={() => install()}
     >
       <Plus />
@@ -258,19 +270,15 @@ function App() {
       <PackageOpen />
       <div className="grow">
         <h3>{t("No managed mods yet")}</h3>
-        <p>{t("Choose a mod in Discover to preview its files.")}</p>
+        <p>{t("Preview a package before changing game files.")}</p>
       </div>
-      <button onClick={() => navigate(1)}>
-        {t("Browse mods")}
-        <ChevronRight />
-      </button>
     </div>
   );
   return (
     <>
       <header data-tauri-drag-region="">
         <div className="brand" data-tauri-drag-region="">
-          <img src="/mark.svg" alt="" />
+          <img draggable={false} src="/mark.svg" alt="" />
           TREAD<span>DOCK</span>
         </div>
         <div className="grow" data-tauri-drag-region="" />
@@ -292,7 +300,7 @@ function App() {
           <X />
         </button>
       </header>
-      <nav inert={!!entry || (!!busy && busy!=="download") || !!confirm}>
+      <nav inert={!!entry || (!!busy && busy !== "download") || !!confirm}>
         <div className="client">
           <h3>World of Tanks</h3>
           <p>
@@ -316,7 +324,7 @@ function App() {
             )}
           </button>
         </div>
-        {[1, 0, 2, 3, 4].map((i) => {
+        {[0, 1, 2, 3, 4].map((i) => {
           const p = pages[i];
           const Icon = icons[i];
           return (
@@ -332,21 +340,81 @@ function App() {
           );
         })}
       </nav>
-      {release && <div className="notice row" role="status">
-       <ArrowDownToLine/>
-       <div className="grow">
-       <strong>{release.version ? "TreadDock " + release.version : t("Up to date")}</strong>
-       {busy==="download" ? <span>　{t("downloading")}　{mb(bytes)}</span> : release.notes && <details><summary>{t("Release notes")}</summary><p>{release.notes}</p></details>}
-       </div>
-       {busy==="download" ? <button onClick={()=>invoke("cancel")}>{t("Cancel")}</button> :
-       <>
-       {release.version && (release.ready ?
-       <button className="primary" disabled={blocked||!!entry||!!confirm||running||!!inv?.pending} onClick={()=>Q({title:t("Restart TreadDock?"),fn:()=>run("restart",{consent:true})})}>{t("Install and restart")}</button> :
-       <button disabled={blocked||!!entry||!!confirm||checking} onClick={()=>run("download")}>{t("Download")}</button>)}
-       <button className="bare" onClick={()=>{localStorage.dismissed=release.version||"";U(undefined)}}>{t("Dismiss")}</button>
-       </>}
-      </div>}
-      <main key={page}>
+      {release && (
+        <div className="notice row" role="status">
+          <ArrowDownToLine />
+          <div className="grow">
+            <strong>
+              {release.version
+                ? "TreadDock " + release.version
+                : t("Up to date")}
+            </strong>
+            {busy === "download" ? (
+              <span className="update-progress">
+                {" · "}
+                {t("downloading")} {mb(bytes)}
+                {total > 0 && " / " + mb(total)}
+                <progress
+                  aria-label={t("downloading")}
+                  max={total || 1}
+                  value={total ? bytes : undefined}
+                />
+              </span>
+            ) : (
+              release.notes && (
+                <details>
+                  <summary>{t("Release notes")}</summary>
+                  <p>{release.notes}</p>
+                </details>
+              )
+            )}
+          </div>
+          {busy === "download" ? (
+            <button onClick={() => invoke("cancel")}>{t("Cancel")}</button>
+          ) : (
+            <>
+              {release.version &&
+                (release.ready ? (
+                  <button
+                    className="primary"
+                    disabled={
+                      blocked ||
+                      !!entry ||
+                      !!confirm ||
+                      running ||
+                      !!inv?.pending
+                    }
+                    onClick={() =>
+                      Q({
+                        title: t("Restart TreadDock?"),
+                        fn: () => run("restart", { consent: true }),
+                      })
+                    }
+                  >
+                    {t("Install and restart")}
+                  </button>
+                ) : (
+                  <button
+                    disabled={blocked || !!entry || !!confirm || checking}
+                    onClick={() => run("download")}
+                  >
+                    {t("Download")}
+                  </button>
+                ))}
+              <button
+                className="bare"
+                onClick={() => {
+                  localStorage.dismissed = release.version || "";
+                  U(undefined);
+                }}
+              >
+                {t("Dismiss")}
+              </button>
+            </>
+          )}
+        </div>
+      )}
+      <main key={page} inert={!!confirm}>
         <article>
           {inv?.pending != null && (
             <div className="row panel warn">
@@ -377,12 +445,15 @@ function App() {
                       game.build
                     : "PC　 /　 Windows"}
                 </div>
-                {game && <p>{game.root}</p>}
+
                 <div className="row">
-                  {!game && add}
-                  <button onClick={() => navigate(2)}>
-                    {t("Manage mods")}
-                  </button>
+                  {game ? (
+                    <button onClick={() => navigate(2)}>
+                      {t("Manage mods")}
+                    </button>
+                  ) : (
+                    add
+                  )}
                 </div>
               </section>
               <div className="row section">
@@ -424,6 +495,7 @@ function App() {
             </>
           ) : page === 1 ? (
             <div className="row tabs">
+              <h2>{t("Discover")}</h2>
               <button aria-pressed={!saved} onClick={() => setSaved(false)}>
                 {t("Catalog")}
               </button>
@@ -431,9 +503,6 @@ function App() {
                 {t("Saved mods")}
               </button>
               <div className="grow" />
-              <button title="WG Mods" onClick={() => call("hub").catch(F)}>
-                WG Mods <ExternalLink />
-              </button>
             </div>
           ) : (
             <div className="row heading">
@@ -445,6 +514,7 @@ function App() {
           <Suspense fallback={<p>…</p>}>
             {page === 1 && !saved && (
               <Discover
+                installed={current.map((m) => m.id)}
                 t={t}
                 install={install}
                 fail={F}
@@ -549,30 +619,23 @@ function App() {
                       ))}
                     </details>
                   </div>
-                  <button
-                    onClick={() =>
-                      (variants(m.id)[0]
-                        ? call("source", variants(m.id)[0])
-                        : call("hub", { id: m.id })
-                      ).catch(F)
-                    }
-                  >
-                    <ExternalLink />
-                  </button>
-                  <button
-                    onClick={() =>
-                      install(
-                        variants(m.id, game?.version)[0] ??
-                          variants(m.id)[0] ?? {
-                            ...empty,
-                            id: m.id,
-                            title: m.title,
-                          },
-                      )
-                    }
-                  >
-                    {t("Update")}
-                  </button>
+                  {m.id < 1000000000 && (
+                    <>
+                      <button
+                        title={t("Source")}
+                        onClick={() => call("hub", { id: m.id }).catch(F)}
+                      >
+                        <ExternalLink />
+                      </button>
+                      <button
+                        onClick={() =>
+                          install({ ...empty, id: m.id, title: m.title })
+                        }
+                      >
+                        {t("Update")}
+                      </button>
+                    </>
+                  )}
                   <button onClick={() => remove([m])}>{t("Remove")}</button>
                 </div>
               ))}
@@ -582,7 +645,12 @@ function App() {
             (!log.length ? (
               <div className="empty">
                 <ArrowDownToLine />
-                {t("No activity yet")}
+                <div>
+                  <h3>{t("No activity yet")}</h3>
+                  <p>
+                    {t("Downloads and changes to your mods will appear here.")}
+                  </p>
+                </div>
               </div>
             ) : (
               log.map((a, i) => (
@@ -648,21 +716,31 @@ function App() {
                 <h3 className="grow">
                   {t("Application updates")} · {state?.version}
                 </h3>
-                <button disabled={checking || !!busy} onClick={async()=>{setChecking(true);try {U(await call<Release>("check"))}catch(err){F(String(err))}finally{setChecking(false)}}}>
-                  {checking?t("Checking…"):t("Check for updates")}
+                <button
+                  disabled={checking || !!busy}
+                  onClick={async () => {
+                    setChecking(true);
+                    try {
+                      U(await call<Release>("check"));
+                    } catch (err) {
+                      F(String(err));
+                    } finally {
+                      setChecking(false);
+                    }
+                  }}
+                >
+                  {checking ? t("Checking…") : t("Check for updates")}
                 </button>
               </div>
               {policy}
+              <p className="legal">
+                {t("Independent companion")} ·{" "}
+                {t("Not affiliated with Wargaming")}
+              </p>
             </>
           )}
         </article>
       </main>
-      <footer>
-        <i className={game ? "green" : ""} />
-        {game ? game.realm + "　" + game.version : t("No client selected")}
-        <div className="grow" />
-        {t("Independent companion")}　 /　 {t("Not affiliated with Wargaming")}
-      </footer>
       {confirm && (
         <div className="overlay">
           <div className="modal">
@@ -682,7 +760,7 @@ function App() {
           </div>
         </div>
       )}
-      {busy && busy!=="download" && (
+      {busy && busy !== "download" && (
         <div className="overlay">
           <div role="status" className="modal row">
             <b className="grow">
@@ -698,7 +776,7 @@ function App() {
       {error && (
         <div className="toast row" role="alert">
           <div className="grow">{error}</div>
-          <button onClick={() => F("")}>
+          <button title={t("Close")} onClick={() => F("")}>
             <X />
           </button>
         </div>

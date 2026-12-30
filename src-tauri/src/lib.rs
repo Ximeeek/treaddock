@@ -30,11 +30,12 @@ use tauri_plugin_opener::OpenerExt;
 struct Session {
     games: Vec<game::Game>,
     manual: Vec<PathBuf>,
-    preview: Option<(u32, package::Preview)>,
+    preview: Option<(u32, String, package::Preview)>,
 }
 #[derive(Default)]
 struct State {
     session: Mutex<Session>,
+    catalog: Mutex<publisher::Catalog>,
     channel: Mutex<update::Channel>,
     cancel: AtomicBool,
 }
@@ -42,7 +43,7 @@ struct State {
 #[serde(default, rename_all = "camelCase")]
 struct Request {
     op: String,
-    asset: u64,
+    query: Option<publisher::Query>,
     index: usize,
     id: u32,
     title: String,
@@ -70,7 +71,11 @@ fn dispatch(app: &AppHandle, r: Request) -> Result<Value> {
         }
         return Ok(Value::Null);
     }
-    let dir = app.path().app_local_data_dir()?.join("manager");
+    let mut root = app.path().app_local_data_dir()?;
+    if std::env::args().any(|a| a == "--benchmark") {
+        root = root.join("benchmark");
+    }
+    let dir = root.join("manager");
     fs::create_dir_all(&dir)?;
     game::plain(&dir)?;
     let open = |s: String| -> Result<Value> {
@@ -78,8 +83,34 @@ fn dispatch(app: &AppHandle, r: Request) -> Result<Value> {
         Ok(Value::Null)
     };
     match r.op.as_str() {
-        "source" => return open(publisher::asset(r.id, r.asset)?.source),
-        "recheck" => return publisher::recheck(r.id, r.asset),
+        "browse" | "artwork" | "import" => {
+            let state = app.state::<State>();
+            let file = if r.op == "import" {
+                let Some(file) = app
+                    .dialog()
+                    .file()
+                    .add_filter("TreadDock JSON", &["json"])
+                    .blocking_pick_file()
+                else {
+                    return Ok(Value::Null);
+                };
+                Some(file.into_path()?)
+            } else {
+                None
+            };
+            let mut catalog = state
+                .catalog
+                .lock()
+                .map_err(|_| anyhow::anyhow!("Catalog unavailable"))?;
+            if let Some(path) = file {
+                catalog.import(&dir, &path)?;
+                return Ok(json!(true));
+            }
+            if r.op == "artwork" {
+                return catalog.artwork(&dir, &r.link);
+            }
+            return catalog.browse(&dir, &r.query.context("Missing search")?);
+        }
         "hub" => {
             return open(if r.id > 0 {
                 format!("https://wgmods.net/{}/", r.id)
@@ -97,6 +128,21 @@ fn dispatch(app: &AppHandle, r: Request) -> Result<Value> {
                 &catalog::open(&dir)?,
                 r.filter.context("Filter required")?
             )?));
+        }
+        "bookmark" => {
+            let mut c = catalog::open(&dir)?;
+            let tx = c.transaction()?;
+            let entry = r.entry.context("Entry required")?;
+            let exists: bool = tx.query_row(
+                "SELECT EXISTS(SELECT 1 FROM mods WHERE id=?)",
+                [entry.id],
+                |r| r.get(0),
+            )?;
+            if !exists {
+                catalog::save(&tx, &entry)?;
+            }
+            tx.commit()?;
+            return Ok(Value::Null);
         }
         "save" => {
             catalog::save(&catalog::open(&dir)?, &r.entry.context("Entry required")?)?;
@@ -181,10 +227,19 @@ fn dispatch(app: &AppHandle, r: Request) -> Result<Value> {
                 "Incompatible game version"
             );
             ensure!(!game::running(), "Close World of Tanks first");
+            if let Some(q) = &r.query {
+                state
+                    .catalog
+                    .lock()
+                    .map_err(|_| anyhow::anyhow!("Catalog unavailable"))?
+                    .validate(&dir, &r, q)?;
+            }
+            ensure!(
+                r.id < 1_000_000_000,
+                "Legacy author packages can only be removed or rolled back"
+            );
             let dir = tempfile::TempDir::new_in(&dir)?;
-            let path = if r.id >= publisher::BASE || r.asset != 0 {
-                publisher::fetch(&r, dir.path(), &work)?
-            } else if r.link.is_empty() {
+            let path = if r.link.is_empty() {
                 let Some(file) = app
                     .dialog()
                     .file()
@@ -207,18 +262,19 @@ fn dispatch(app: &AppHandle, r: Request) -> Result<Value> {
                 "SHA-256 mismatch"
             );
             if pre.signature.is_empty() {
-                pre.conflicts = inv.plan(&pre, r.id, r.title).conflicts()?;
+                pre.conflicts = inv.plan(&pre, r.id, r.title.clone()).conflicts()?;
             }
             let result = json!(pre);
-            s.preview = Some((r.id, pre));
+            s.preview = Some((r.id, r.title, pre));
             return Ok(result);
         }
         "discard" => s.preview = None,
         "install" => {
-            let (id, pre) = s.preview.take().context("Preview first")?;
+            let (id, title, pre) = s.preview.take().context("Preview first")?;
             ensure!(
                 id > 0
                     && id == r.id
+                    && title == r.title
                     && r.confirmed
                     && !r.title.trim().is_empty()
                     && r.title.len() <= 256
@@ -232,13 +288,6 @@ fn dispatch(app: &AppHandle, r: Request) -> Result<Value> {
             if !pre.signature.is_empty() {
                 package::external(&pre, r.consent)?;
                 return Ok(json!("external"));
-            }
-            if id >= publisher::BASE {
-                let item = publisher::asset(id, r.asset)?;
-                ensure!(
-                    item.title == r.title && item.expected == pre.hash && item.link == pre.source,
-                    "Selection changed"
-                );
             }
             let change = inv.plan(&pre, id, r.title);
             inv.commit(&dir, change, Some(&pre), &work)?;
@@ -274,7 +323,9 @@ fn dispatch(app: &AppHandle, r: Request) -> Result<Value> {
             inv.cache(&dir, Some(r.days))?;
         }
 
-        "download" => channel()?.download(&dir, &work)?,
+        "download" => channel()?.download(&dir, &work, |n| {
+            let _ = app.emit("update-size", n);
+        })?,
         "restart" => {
             ensure!(
                 inv.pending.is_none() && s.preview.is_none(),

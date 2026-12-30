@@ -35,7 +35,7 @@ export default function Install({
               ? "External installer"
               : pre
                 ? "Preview files"
-                : e.asset
+                : e.query
                   ? "Publisher release"
                   : "Install from Mod Hub",
           )}
@@ -47,7 +47,7 @@ export default function Install({
                 <h3>{entry.title}</h3>
                 <code>{entry.link}</code>
                 <p>
-                  {e.asset ? "GitHub" : "Mod Hub"} #{entry.asset ?? entry.id} ·{" "}
+                  {t(e.query?.source || "Mod Hub")} #{entry.id} ·{" "}
                   {entry.version || t("Compatibility unknown")}
                 </p>
               </>
@@ -68,14 +68,16 @@ export default function Install({
                 </label>
               </>
             )}
-            <label>
-              {t("Expected SHA-256 (optional)")}
-              <input
-                readOnly={!!e.asset}
-                value={expected}
-                onChange={(x) => H(x.target.value.trim())}
-              />
-            </label>
+            {(!e.query || expected) && (
+              <label>
+                {e.query ? "SHA-256" : t("Expected SHA-256 (optional)")}
+                <input
+                  readOnly={!!e.query}
+                  value={expected}
+                  onChange={(x) => H(x.target.value.trim())}
+                />
+              </label>
+            )}
           </>
         ) : (
           <>
@@ -125,7 +127,7 @@ export default function Install({
                 onChange={(x) => C(x.target.checked)}
               />
               {t(
-                e.asset
+                e.query
                   ? "I checked the publisher release, requirements, file layout and Fair Play compliance."
                   : "I checked the current Mod Hub listing, requirements, file layout and Fair Play compliance.",
               )}
@@ -151,11 +153,7 @@ export default function Install({
           >
             {t("Cancel")}
           </button>
-          <button
-            onClick={() =>
-              e.asset ? call("source", e) : call("hub", { id: e.id })
-            }
-          >
+          <button onClick={() => call("hub", { id: e.id })}>
             {t("Source")}
           </button>
           <button onClick={() => call("policy")}>Fair Play</button>
