@@ -189,3 +189,63 @@ fn stored_rar_and_standalone() {
     let rar = package::inspect(file, game, tempdir().unwrap(), &work()).unwrap();
     assert_eq!(p.files, rar.files)
 }
+
+#[test]
+fn signed_version_and_corruption() {
+    use serde_json::json;
+    use tauri::test::{mock_builder, mock_context, noop_assets};
+    use tauri_plugin_updater::UpdaterExt;
+    let mut ctx = mock_context(noop_assets());
+    ctx.config_mut().plugins.0.insert(
+        "updater".into(),
+        json!({"pubkey":include_str!("../fixtures/test.pub").trim(),"requireSignedVersion":true}),
+    );
+    let app = mock_builder()
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .build(ctx)
+        .unwrap();
+    let updater = app
+        .updater_builder()
+        .pubkey(include_str!("../fixtures/test.pub").trim())
+        .endpoints(vec!["https://updates.invalid/latest.json".parse().unwrap()])
+        .unwrap()
+        .build()
+        .unwrap();
+    let manifest = |version: &str, platform: &str, sig: &str| json!({"version":version,"platforms":{(platform):{"url":"https://updates.invalid/fixture.exe","signature":sig}}});
+    let win = "windows-x86_64";
+    let sig = include_str!("../fixtures/message.txt.sig").trim();
+    let bytes = include_bytes!("../fixtures/message.txt");
+    let update = updater
+        .restore_update(manifest("0.2.0", win, sig))
+        .unwrap()
+        .unwrap();
+    update.verify(bytes).unwrap();
+    assert!(update.verify(&bytes[..10]).is_err());
+    assert!(
+        updater
+            .restore_update(manifest("0.2.0", win, "invalid"))
+            .unwrap()
+            .unwrap()
+            .verify(bytes)
+            .is_err()
+    );
+    assert!(
+        updater
+            .restore_update(manifest("0.3.0", win, sig))
+            .unwrap()
+            .unwrap()
+            .verify(bytes)
+            .is_err()
+    );
+    assert!(
+        updater
+            .restore_update(manifest("0.0.1", win, sig))
+            .unwrap()
+            .is_none()
+    );
+    assert!(
+        updater
+            .restore_update(manifest("0.2.0", "linux-x86_64", sig))
+            .is_err()
+    );
+}
