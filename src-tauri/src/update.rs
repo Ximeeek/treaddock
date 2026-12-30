@@ -4,8 +4,28 @@ use serde_json::{Value, json};
 use std::{fs, path::Path, time::Duration};
 use tauri_plugin_updater::{Update, UpdaterExt};
 use tempfile::TempDir;
-const KEY: Option<&str> = option_env!("TREADDOCK_PUBLIC_KEY");
-const FEED: Option<&str> = option_env!("TREADDOCK_FEED");
+const FEED: &str = "https://github.com/Ximeeek/treaddock/releases/latest/download/latest.json";
+pub fn redirects() -> reqwest::redirect::Policy {
+    reqwest::redirect::Policy::custom(|a| {
+        let u = a.url();
+        if a.previous().len() <= 2
+            && u.scheme() == "https"
+            && u.port().is_none()
+            && u.username().is_empty()
+            && u.password().is_none()
+            && ((u.host_str() == Some("github.com")
+                && u.path()
+                    .starts_with("/Ximeeek/treaddock/releases/download/")
+                && u.path().ends_with("/latest.json"))
+                || (u.host_str() == Some("release-assets.githubusercontent.com")
+                    && u.path().starts_with("/github-production-release-asset/")))
+        {
+            a.follow()
+        } else {
+            a.stop()
+        }
+    })
+}
 #[derive(Default)]
 pub struct Channel {
     release: Option<Update>,
@@ -13,9 +33,8 @@ pub struct Channel {
 }
 impl Channel {
     pub fn check(&mut self, app: &tauri::AppHandle) -> Result<Value> {
-        let (Some(key), Some(url)) = (KEY, FEED) else {
-            return Ok(json!({"disabled":true}));
-        };
+        let key = include_str!("../stable.pub").trim();
+        let url = FEED;
         let endpoint = reqwest::Url::parse(url)?;
         ensure!(
             endpoint.scheme() == "https" && !key.trim().is_empty(),
@@ -26,16 +45,17 @@ impl Channel {
             .pubkey(key)
             .endpoints(vec![endpoint.clone()])?
             .timeout(Duration::from_secs(15))
-            .configure_client(|c| c.redirect(reqwest::redirect::Policy::none()))
+            .configure_client(|c| c.redirect(redirects()))
             .build()?;
         let update = tauri::async_runtime::block_on(updater.check())?;
         if let Some(u) = update {
             let artifact = &u.download_url;
             ensure!(
-                artifact.origin() == endpoint.origin()
-                    && artifact
-                        .path()
-                        .ends_with(&format!("/TreadDock_{}_x64-setup.exe", u.version))
+                artifact.as_str()
+                    == format!(
+                        "https://github.com/Ximeeek/treaddock/releases/download/v{0}/TreadDock_{0}_x64-setup.exe",
+                        u.version
+                    )
                     && u.version.split('.').count() == 3
                     && u.version.split('.').all(|n| n.parse::<u32>().is_ok())
                     && u.raw_json

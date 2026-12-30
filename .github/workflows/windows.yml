@@ -47,16 +47,23 @@ jobs:
           $v=(Get-Content src-tauri/tauri.conf.json -Raw | ConvertFrom-Json).version
           if (!$env:TREADDOCK_PUBLIC_KEY -or $env:TREADDOCK_FEED -notmatch '^https://[^?#]+/latest\.json$') { throw 'Configure secure feed and pinned public key' }
           if ($env:GITHUB_REF_NAME -cne "v$v" -or $v -notmatch '^\d+\.\d+\.\d+$' -or (Get-Content package.json -Raw | ConvertFrom-Json).version -ne $v) { throw 'Version mismatch' }
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows-preview
+          path: src-tauri/target/release/bundle/nsis
       - name: Sign version-bound NSIS updater
         shell: pwsh
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         run: |
+          if ($env:TREADDOCK_PUBLIC_KEY.Trim() -cne (Get-Content src-tauri/stable.pub -Raw).Trim()) { throw 'Key mismatch' }
           if (!$env:TAURI_SIGNING_PRIVATE_KEY) { throw 'Signing credentials missing' }
-          @{bundle=@{createUpdaterArtifacts=$true};plugins=@{updater=@{pubkey=$env:TREADDOCK_PUBLIC_KEY; requireSignedVersion=$true}}} | ConvertTo-Json -Depth 6 | Set-Content signing.json
-          npm run tauri build -- --config signing.json
-      - name: Assemble all assets before private release
+          $env:TAURI_SIGNING_PRIVATE_KEY=$env:TAURI_SIGNING_PRIVATE_KEY.Trim()
+          $env:TAURI_SIGNING_PRIVATE_KEY_PASSWORD=$env:TAURI_SIGNING_PRIVATE_KEY_PASSWORD.Trim()
+          $v=$env:GITHUB_REF_NAME.Substring(1)
+          npm run tauri signer sign -- --app-version $v "src-tauri/target/release/bundle/nsis/TreadDock_${v}_x64-setup.exe"
+      - name: Assemble all assets before publication
         env:
           GH_TOKEN: ${{ github.token }}
         shell: pwsh
@@ -67,7 +74,7 @@ jobs:
           $sig=(Get-Content "$name.sig" -Raw).Trim()
           $comment=[Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($sig))
           if (!$comment.Contains("version:$v")) { throw 'Missing version binding' }
-          $url=([uri]::new([uri]$env:TREADDOCK_FEED,$name)).AbsoluteUri
+          $url="https://github.com/Ximeeek/treaddock/releases/download/v$v/$name"
           $notes="TreadDock $v"
           @{version=$v;notes=$notes;pub_date=[DateTime]::UtcNow.ToString('o');platforms=@{'windows-x86_64'=@{signature=$sig;url=$url}}} | ConvertTo-Json -Depth 5 | Set-Content latest.json
           Get-FileHash $name,"$name.sig",latest.json | ForEach-Object { "$($_.Hash)  $(Split-Path $_.Path -Leaf)" } | Set-Content SHA256SUMS

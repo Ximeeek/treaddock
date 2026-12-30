@@ -17,7 +17,11 @@ pub fn stream(url: Url, dest: &Path, max: u64, work: &Work) -> Result<()> {
     );
     let client = Client::builder()
         .https_only(true)
-        .redirect(Policy::none())
+        .redirect(if url.host_str() == Some("github.com") {
+            crate::update::redirects()
+        } else {
+            Policy::none()
+        })
         .connect_timeout(Duration::from_secs(8))
         .timeout(Duration::from_secs(300))
         .build()?;
@@ -41,13 +45,19 @@ pub fn stream(url: Url, dest: &Path, max: u64, work: &Work) -> Result<()> {
     file.sync_all()?;
     Ok(())
 }
-fn media(s: &str) -> Result<(Url, String)> {
+pub fn media(s: &str) -> Result<(Url, String)> {
     let u = Url::parse(s)?;
     ensure!(
-        u.host_str() == Some("wgmods.net")
+        (u.host_str() == Some("wgmods.net")
+            || (u.host_str() == Some("modp.wgcdn.co")
+                && u.path().starts_with("/media/mod_files/")))
             && u.scheme() == "https"
+            && u.username().is_empty()
+            && u.password().is_none()
+            && u.port().is_none()
+            && u.fragment().is_none()
             && u.path().starts_with("/media/"),
-        "Only direct https://wgmods.net/media/ archives. Use a browser for other links."
+        "Expected a direct Mod Hub media package."
     );
     let name = u
         .path_segments()
@@ -56,17 +66,23 @@ fn media(s: &str) -> Result<(Url, String)> {
         .to_owned();
     crate::package::safe(&name)?;
     ensure!(
-        [".zip", ".7z", ".rar", ".wotmod"]
+        [".zip", ".7z", ".rar", ".wotmod", ".exe", ".msi"]
             .iter()
             .any(|e| name.to_lowercase().ends_with(e)),
-        "Use your browser for installers"
+        "Unsupported package type"
     );
     Ok((u, name))
 }
 pub fn fetch(link: &str, dir: &Path, work: &Work) -> Result<PathBuf> {
     let (u, name) = media(link)?;
-    let path = dir.join(name);
+    let path = dir.join(&name);
     stream(u, &path, LIMIT, work)?;
+    if name.to_lowercase().ends_with(".exe") || name.to_lowercase().ends_with(".msi") {
+        std::fs::write(
+            dir.join(format!("{name}:Zone.Identifier")),
+            b"[ZoneTransfer]\r\nZoneId=3\r\n",
+        )?;
+    }
     Ok(path)
 }
 #[test]
@@ -75,9 +91,12 @@ fn permitted_urls() {
         "https://wgmods.net/api/foo.zip",
         "https://wgmods.net.example.org/media/a.zip",
         "http://wgmods.net/media/a.zip",
-        "https://wgmods.net/media/a.exe",
+        "https://wgmods.net:8080/media/a.exe",
     ] {
         assert!(media(s).is_err())
     }
+    assert!(media("https://modp.wgcdn.co/media/mod_files/fixture.exe").is_ok());
+    assert!(media("https://modp.wgcdn.co/media/fixture.exe").is_err());
+    assert!(media("https://modp.wgcdn.co.evil.org/media/mod_files/a.zip").is_err());
     assert!(media("https://wgmods.net/media/a.zip").is_ok())
 }
