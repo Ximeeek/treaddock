@@ -53,6 +53,13 @@ struct Request {
     filter: Option<catalog::Filter>,
 }
 fn dispatch(app: &AppHandle, r: Request) -> Result<Value> {
+    if r.op == "interactive" {
+        if std::env::args().any(|a| a == "--benchmark") {
+            let file = std::env::temp_dir().join(format!("treaddock-{}.tti", std::process::id()));
+            fs::write(file, b"ready")?;
+        }
+        return Ok(Value::Null);
+    }
     let dir = app.path().app_local_data_dir()?.join("manager");
     fs::create_dir_all(&dir)?;
     game::plain(&dir)?;
