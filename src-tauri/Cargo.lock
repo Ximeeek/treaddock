@@ -4165,6 +4165,7 @@ name = "treaddock"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "crc32fast",
  "fs2",
  "reqwest",
  "rusqlite",
@@ -4179,6 +4180,8 @@ dependencies = [
  "tauri-plugin-opener",
  "tauri-plugin-updater",
  "tempfile",
+ "webview2-com",
+ "windows-core 0.62.2",
  "zip 6.0.0",
 ]
 

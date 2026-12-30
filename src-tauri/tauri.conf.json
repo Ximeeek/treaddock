@@ -15,6 +15,7 @@
         "minWidth": 900,
         "height": 760,
         "center": true,
+        "focus": false,
         "title": "TreadDock",
         "minHeight": 620,
         "width": 1160,
@@ -45,3 +46,4 @@
     }
   }
 }
+

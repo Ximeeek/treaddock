@@ -1,3 +1,4 @@
+mod benchmark;
 mod catalog;
 mod download;
 mod game;
@@ -57,6 +58,15 @@ fn dispatch(app: &AppHandle, r: Request) -> Result<Value> {
         if std::env::args().any(|a| a == "--benchmark") {
             let file = std::env::temp_dir().join(format!("treaddock-{}.tti", std::process::id()));
             fs::write(file, b"ready")?;
+            if std::env::args().any(|a| a == "--minimized") {
+                app.get_webview_window("main")
+                    .context("Window")?
+                    .minimize()?;
+            }
+            if std::env::args().any(|a| a == "--fixture") {
+                std::thread::sleep(std::time::Duration::from_secs(3));
+                benchmark::fixture()?;
+            }
         }
         return Ok(Value::Null);
     }
@@ -181,7 +191,9 @@ fn dispatch(app: &AppHandle, r: Request) -> Result<Value> {
                 r.expected.is_empty() || pre.hash.eq_ignore_ascii_case(&r.expected),
                 "SHA-256 mismatch"
             );
-            pre.conflicts = inv.plan(&pre, r.id, r.title).conflicts()?;
+            if pre.signature.is_empty() {
+                pre.conflicts = inv.plan(&pre, r.id, r.title).conflicts()?;
+            }
             let result = json!(pre);
             s.preview = Some((r.id, pre));
             return Ok(result);
@@ -263,6 +275,7 @@ fn cancel(state: tauri::State<State>) {
     state.cancel.store(true, Ordering::Relaxed)
 }
 pub fn run() {
+    #[allow(deprecated)] // Match the Tauri updater TLS provider.
     let _ = rustls::crypto::ring::default_provider().install_default();
     tauri::Builder::default()
         .manage(State::default())
@@ -270,6 +283,32 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .on_window_event(|w, e| {
+            if matches!(
+                e,
+                tauri::WindowEvent::Focused(_) | tauri::WindowEvent::Resized(_)
+            ) {
+                let active = w.is_focused().unwrap_or(true) && !w.is_minimized().unwrap_or(false);
+                if let Some(view) = w.get_webview_window("main") {
+                    let _ = view.with_webview(move |platform| {
+                        use webview2_com::Microsoft::Web::WebView2::Win32::*;
+                        use windows_core::Interface;
+                        // SAFETY: Tauri runs this callback on the window thread while the controller is alive.
+                        unsafe {
+                            if let Ok(web) = platform
+                                .controller()
+                                .CoreWebView2()
+                                .and_then(|web| web.cast::<ICoreWebView2_19>())
+                            {
+                                let _ = web.SetMemoryUsageTargetLevel(if active {
+                                    COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL
+                                } else {
+                                    COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW
+                                });
+                            }
+                        }
+                    });
+                }
+            }
             if let tauri::WindowEvent::CloseRequested { api, .. } = e
                 && w.state::<State>().session.try_lock().is_err()
             {

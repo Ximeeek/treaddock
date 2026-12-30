@@ -147,7 +147,11 @@ export default function Install({
             <button
               className="primary"
               disabled={
-                !confirmed || !!pre.conflicts.length || (external && !consent)
+                !confirmed ||
+                !!pre.conflicts.length ||
+                (external &&
+                  (!consent ||
+                    !/^(Valid|NotSigned)(\r?\n|$)/.test(pre.signature)))
               }
               onClick={async () => {
                 await run("install", { ...e, consent, confirmed });

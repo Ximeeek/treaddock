@@ -148,3 +148,44 @@ fn system_seven_zip() {
         1
     )
 }
+#[test]
+fn stored_rar_and_standalone() {
+    let d = tempdir().unwrap();
+    let game = client(d.path(), "2.4.2.2");
+    let data = archive("res/a.dds", b"data");
+    let file = d.path().join("sample.wotmod");
+    fs::write(&file, &data).unwrap();
+    let p = package::inspect(file, game.clone(), tempdir().unwrap(), &work()).unwrap();
+    if !std::path::Path::new(r"C:\Program Files\7-Zip\7z.exe").exists() {
+        return;
+    }
+    // Construct a single stored RAR4 record without downloading a fixture.
+    fn block(out: &mut Vec<u8>, kind: u8, flags: u16, payload: &[u8]) {
+        let mut h = vec![kind];
+        h.extend(flags.to_le_bytes());
+        h.extend(((7 + payload.len()) as u16).to_le_bytes());
+        h.extend(payload);
+        out.extend((crc32fast::hash(&h) as u16).to_le_bytes());
+        out.extend(h)
+    }
+    let mut out = b"Rar!\x1a\x07\0".to_vec();
+    block(&mut out, 0x73, 0, &[0; 6]);
+    let mut payload = vec![];
+    for _ in 0..2 {
+        payload.extend((data.len() as u32).to_le_bytes())
+    }
+    payload.push(2);
+    payload.extend(crc32fast::hash(&data).to_le_bytes());
+    payload.extend([0, 0, 0, 0, 20, 0x30]);
+    let name = b"sample.wotmod";
+    payload.extend((name.len() as u16).to_le_bytes());
+    payload.extend(32_u32.to_le_bytes());
+    payload.extend(name);
+    block(&mut out, 0x74, 0x8000, &payload);
+    out.extend(data);
+    block(&mut out, 0x7b, 0, &[]);
+    let file = d.path().join("fixture.rar");
+    fs::write(&file, out).unwrap();
+    let rar = package::inspect(file, game, tempdir().unwrap(), &work()).unwrap();
+    assert_eq!(p.files, rar.files)
+}

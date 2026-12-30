@@ -82,7 +82,7 @@ pub fn safe(name: &str) -> Result<()> {
         ensure!(
             !part.is_empty()
                 && !part.ends_with(['.', ' '])
-                && !part.starts_with(' ')
+                && !part.starts_with([' ', '@'])
                 && !part.contains(['\\', ':', '*', '?', '<', '>', '"', '|', '~'])
                 && !part
                     .chars()
@@ -270,7 +270,15 @@ fn seven_walk(
             .args(["-so", "--", raw])
             .stdout(Stdio::piped())
             .spawn()?;
-        let result = handle(&name, &mut ch.stdout.take().unwrap().take(size + 1), budget);
+        let mut pipe = ch.stdout.take().unwrap().take(size + 1);
+        let result = handle(&name, &mut pipe, budget).and_then(|_| {
+            if !name.contains('/') && name.to_lowercase().ends_with(".txt") {
+                *budget -= work.copy(&mut pipe, std::io::sink(), size)?.1;
+            }
+            ensure!(pipe.limit() == 1, "Entry size mismatch");
+            Ok(())
+        });
+        drop(pipe);
         if result.is_err() {
             let _ = ch.kill();
         }
@@ -311,6 +319,12 @@ pub fn external(pre: &Preview, consent: bool) -> Result<()> {
     Ok(())
 }
 pub fn inspect(input: PathBuf, game: Game, dir: TempDir, work: &Work) -> Result<Preview> {
+    safe(
+        input
+            .file_name()
+            .and_then(|n| n.to_str())
+            .context("Invalid file name")?,
+    )?;
     let mut source = locked(&input)?;
     let mut head = [0; 8];
     source.read_exact(&mut head)?;

@@ -87,7 +87,12 @@ function App() {
       inventory: { ...s.inventory, installed: [], undo: null, pending: null },
     });
   }
-  const refresh = () => call<Status>("status").then(apply).catch(F);
+  const refresh = () =>
+    call<Status>("status")
+      .then(apply)
+      .catch((err) => {
+        if (err !== "Busy") F(String(err));
+      });
   async function run<T>(op: string, args: object = {}): Promise<T | undefined> {
     B(op);
     N(0);
@@ -124,6 +129,10 @@ function App() {
   const pause = useRef(false);
   pause.current = !!busy || !!entry || !!release?.ready || !!confirm;
   useEffect(() => {
+    const onFocus = () => {
+      if (!pause.current) void refresh();
+    };
+    window.addEventListener("focus", onFocus);
     const un = listen<number>("bytes", (e) => N(e.payload));
     refresh().then(() =>
       requestAnimationFrame(() =>
@@ -152,6 +161,7 @@ function App() {
     }
     timer = window.setTimeout(schedule, 6000);
     return () => {
+      window.removeEventListener("focus", onFocus);
       ended = true;
       clearTimeout(timer);
       un.then((fn) => fn());
@@ -235,7 +245,7 @@ function App() {
     <>
       <header data-tauri-drag-region="">
         <div className="brand" data-tauri-drag-region="">
-          <img src="/mark.svg" />
+          <img src="/mark.svg" alt="" />
           TREAD<span>DOCK</span>
         </div>
         <div className="grow" data-tauri-drag-region="" />
