@@ -4,7 +4,7 @@ mod download;
 mod game;
 mod inventory;
 mod package;
-mod portal;
+mod publisher;
 #[cfg(test)]
 mod tests;
 mod update;
@@ -42,9 +42,7 @@ struct State {
 #[serde(default, rename_all = "camelCase")]
 struct Request {
     op: String,
-    command: String,
-    top: u32,
-    height: u32,
+    asset: u64,
     index: usize,
     id: u32,
     title: String,
@@ -58,13 +56,6 @@ struct Request {
     filter: Option<catalog::Filter>,
 }
 fn dispatch(app: &AppHandle, r: Request) -> Result<Value> {
-    if r.op == "portal" && std::env::args().any(|a| a == "--fixture") {
-        return Ok(Value::Null);
-    }
-    if r.op == "portal" {
-        portal::display(app, &r.command, &r.title, r.top, r.height)?;
-        return Ok(Value::Null);
-    }
     if r.op == "interactive" {
         if std::env::args().any(|a| a == "--benchmark") {
             let file = std::env::temp_dir().join(format!("treaddock-{}.tti", std::process::id()));
@@ -87,6 +78,8 @@ fn dispatch(app: &AppHandle, r: Request) -> Result<Value> {
         Ok(Value::Null)
     };
     match r.op.as_str() {
+        "source" => return open(publisher::asset(r.id, r.asset)?.source),
+        "recheck" => return publisher::recheck(r.id, r.asset),
         "hub" => {
             return open(if r.id > 0 {
                 format!("https://wgmods.net/{}/", r.id)
@@ -179,7 +172,9 @@ fn dispatch(app: &AppHandle, r: Request) -> Result<Value> {
             );
             ensure!(!game::running(), "Close World of Tanks first");
             let dir = tempfile::TempDir::new_in(&dir)?;
-            let path = if r.link.is_empty() {
+            let path = if r.id >= publisher::BASE || r.asset != 0 {
+                publisher::fetch(&r, dir.path(), &work)?
+            } else if r.link.is_empty() {
                 let Some(file) = app
                     .dialog()
                     .file()
@@ -192,6 +187,7 @@ fn dispatch(app: &AppHandle, r: Request) -> Result<Value> {
             } else {
                 download::fetch(&r.link, dir.path(), &work)?
             };
+            app.emit("validating", ())?;
             let mut pre = package::inspect(path, g, dir, &work)?;
             if !r.link.is_empty() {
                 pre.source = r.link
@@ -226,6 +222,13 @@ fn dispatch(app: &AppHandle, r: Request) -> Result<Value> {
             if !pre.signature.is_empty() {
                 package::external(&pre, r.consent)?;
                 return Ok(json!("external"));
+            }
+            if id >= publisher::BASE {
+                let item = publisher::asset(id, r.asset)?;
+                ensure!(
+                    item.title == r.title && item.expected == pre.hash && item.link == pre.source,
+                    "Selection changed"
+                );
             }
             let change = inv.plan(&pre, id, r.title);
             inv.commit(&dir, change, Some(&pre), &work)?;
